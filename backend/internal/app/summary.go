@@ -93,24 +93,22 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 			if visibleConsumed < 0 {
 				visibleConsumed = 0
 			}
-			cursor := start.MeasuredAt.In(s.location)
-			endLocal := end.MeasuredAt.In(s.location)
-			for cursor.Before(endLocal) {
-				nextDay := time.Date(cursor.Year(), cursor.Month(), cursor.Day(), 0, 0, 0, 0, s.location).AddDate(0, 0, 1)
-				segmentEnd := nextDay
-				if endLocal.Before(nextDay) {
-					segmentEnd = endLocal
+			availabilityStart := start.MeasuredAt
+			if start.FoodWeightG <= 0 && visibleConsumed > 0 {
+				if firstFood := firstPortionEventTime(schedules, manualEvents, start.MeasuredAt, end.MeasuredAt, s.location); firstFood != nil {
+					availabilityStart = *firstFood
+				} else {
+					visibleConsumed = 0
 				}
-				fraction := segmentEnd.Sub(cursor).Hours() / hours
-				dateKey := cursor.Format("2006-01-02")
+			}
+			for dateKey, consumedOnDate := range distributeConsumption(start.MeasuredAt, end.MeasuredAt, availabilityStart, visibleConsumed, s.location) {
 				daily := dailyByDate[dateKey]
 				if daily == nil {
 					daily = &DailyConsumption{Date: dateKey}
 					dailyByDate[dateKey] = daily
 				}
-				daily.ConsumedG += visibleConsumed * fraction
+				daily.ConsumedG += consumedOnDate
 				daily.Measurements++
-				cursor = segmentEnd
 			}
 		}
 		for dateKey, item := range scheduledByDate {
@@ -266,18 +264,18 @@ func sumPortionTotals(byDate map[string]portionTotals) (int, float64) {
 
 func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, location *time.Location) map[string]portionTotals {
 	byDate := make(map[string]portionTotals)
-	startLocal := start.In(location)
-	endLocal := end.In(location)
-	day := time.Date(startLocal.Year(), startLocal.Month(), startLocal.Day(), 0, 0, 0, 0, location)
-	lastDay := time.Date(endLocal.Year(), endLocal.Month(), endLocal.Day(), 0, 0, 0, 0, location)
-	for !day.After(lastDay) {
+	forEachLocalDate(start, end, location, func(year int, month time.Month, day int) {
 		for _, schedule := range schedules {
 			normalized, err := normalizeTimeOfDay(schedule.TimeOfDay)
 			if err != nil {
 				continue
 			}
 			parsed, _ := time.Parse("15:04", normalized)
-			eventAt := time.Date(day.Year(), day.Month(), day.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
+			eventAt := time.Date(year, month, day, parsed.Hour(), parsed.Minute(), 0, 0, location)
+			eventYear, eventMonth, eventDay := eventAt.Date()
+			if eventYear != year || eventMonth != month || eventDay != day {
+				continue
+			}
 			if eventAt.After(start) && !eventAt.After(end) {
 				dateKey := eventAt.Format("2006-01-02")
 				item := byDate[dateKey]
@@ -286,9 +284,92 @@ func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, 
 				byDate[dateKey] = item
 			}
 		}
-		day = day.AddDate(0, 0, 1)
-	}
+	})
 	return byDate
+}
+
+func distributeConsumption(start, end, availabilityStart time.Time, consumed float64, location *time.Location) map[string]float64 {
+	result := make(map[string]float64)
+	if consumed <= 0 || !end.After(start) {
+		return result
+	}
+	if availabilityStart.Before(start) {
+		availabilityStart = start
+	}
+	if !end.After(availabilityStart) {
+		return result
+	}
+	distributionHours := end.Sub(availabilityStart).Hours()
+	if distributionHours <= 0 {
+		return result
+	}
+	// Local midnight is not a safe iteration primitive in zones that skip or
+	// repeat it. Uniform time chunks always advance in absolute time; assigning
+	// each chunk by its midpoint keeps the daily split stable across those
+	// transitions. Consumption within a day is unknowable from two scale
+	// measurements, so this preserves the existing uniform-time approximation.
+	const chunk = 15 * time.Minute
+	for cursor := availabilityStart; cursor.Before(end); {
+		segmentEnd := cursor.Add(chunk)
+		if end.Before(segmentEnd) {
+			segmentEnd = end
+		}
+		midpoint := cursor.Add(segmentEnd.Sub(cursor) / 2)
+		fraction := segmentEnd.Sub(cursor).Hours() / distributionHours
+		result[midpoint.In(location).Format("2006-01-02")] += consumed * fraction
+		cursor = segmentEnd
+	}
+	return result
+}
+
+func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEvent, start, end time.Time, location *time.Location) *time.Time {
+	var first *time.Time
+	consider := func(candidate time.Time) {
+		if candidate.Before(start) || candidate.After(end) {
+			return
+		}
+		if first == nil || candidate.Before(*first) {
+			copy := candidate
+			first = &copy
+		}
+	}
+	for _, event := range manualEvents {
+		if event.Portions > 0 && event.PortionWeightG > 0 {
+			consider(event.OccurredAt)
+		}
+	}
+	forEachLocalDate(start, end, location, func(year int, month time.Month, day int) {
+		for _, schedule := range schedules {
+			if schedule.Portions <= 0 || schedule.PortionWeightG <= 0 {
+				continue
+			}
+			normalized, err := normalizeTimeOfDay(schedule.TimeOfDay)
+			if err != nil {
+				continue
+			}
+			parsed, _ := time.Parse("15:04", normalized)
+			eventAt := time.Date(year, month, day, parsed.Hour(), parsed.Minute(), 0, 0, location)
+			eventYear, eventMonth, eventDay := eventAt.Date()
+			if eventYear == year && eventMonth == month && eventDay == day {
+				consider(eventAt)
+			}
+		}
+	})
+	return first
+}
+
+func forEachLocalDate(start, end time.Time, location *time.Location, visit func(year int, month time.Month, day int)) {
+	startLocal := start.In(location)
+	endLocal := end.In(location)
+	startYear, startMonth, startDay := startLocal.Date()
+	endYear, endMonth, endDay := endLocal.Date()
+	cursor := time.Date(startYear, startMonth, startDay, 0, 0, 0, 0, time.UTC)
+	last := time.Date(endYear, endMonth, endDay, 0, 0, 0, 0, time.UTC)
+	for !cursor.After(last) {
+		year, month, day := cursor.Date()
+		visit(year, month, day)
+		cursor = cursor.AddDate(0, 0, 1)
+	}
 }
 
 func round2(value float64) float64 {
