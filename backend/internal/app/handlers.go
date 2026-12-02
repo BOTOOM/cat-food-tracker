@@ -413,6 +413,10 @@ func (s *Server) handleCreateBowlMeasurement(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if input.TotalWeightG < bowlWeight {
+		writeError(w, http.StatusBadRequest, "total_weight_g cannot be less than the empty bowl weight")
+		return
+	}
 	foodWeight := input.TotalWeightG - bowlWeight
 	measurement, err := scanBowlMeasurement(s.db.QueryRow(r.Context(), `
 		INSERT INTO bowl_measurements (cat_id, measured_at, total_weight_g, empty_bowl_weight_g, food_weight_g, notes)
