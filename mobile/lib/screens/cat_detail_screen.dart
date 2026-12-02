@@ -271,7 +271,7 @@ class _FoodTab extends StatelessWidget {
         if (data.measurements.isEmpty)
           const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Todavía no hay pesajes.')))
         else
-          ...data.measurements.take(20).map((measurement) => Card(
+          ...data.measurements.map((measurement) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.scale_outlined),
                   title: Text('Total ${formatGrams(measurement.totalWeightG)} · comida ${formatGrams(measurement.foodWeightG)}'),
@@ -387,7 +387,7 @@ class _SchedulesTab extends StatelessWidget {
         if (data.portionEvents.isEmpty)
           const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No hay registros adicionales.')))
         else
-          ...data.portionEvents.take(20).map((event) => Card(
+          ...data.portionEvents.map((event) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.add_circle_outline),
                   title: Text('${event.portions} porción${event.portions == 1 ? '' : 'es'} · ${formatGrams(event.portions * event.portionWeightG)}'),
@@ -463,7 +463,7 @@ class _WeightsTab extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 16),
-        ...data.weights.take(30).map((weight) => Card(
+        ...data.weights.map((weight) => Card(
               child: ListTile(
                 leading: const Icon(Icons.monitor_weight_outlined),
                 title: Text(formatKgFromGrams(weight.weightG)),
