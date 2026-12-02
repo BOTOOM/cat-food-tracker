@@ -1,10 +1,13 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"sort"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
@@ -49,11 +52,18 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i+1 < len(measurements); i++ {
 		start := measurements[i]
 		end := measurements[i+1]
-		scheduledPortions, scheduledGrams := countScheduledPortions(schedules, start.MeasuredAt, end.MeasuredAt, s.location)
+		scheduledByDate := scheduledPortionsByDate(schedules, start.MeasuredAt, end.MeasuredAt, s.location)
+		scheduledPortions, scheduledGrams := sumPortionTotals(scheduledByDate)
+		manualByDate := make(map[string]portionTotals)
 		manualPortions := 0
 		manualGrams := 0.0
 		for _, event := range manualEvents {
 			if event.OccurredAt.After(start.MeasuredAt) && !event.OccurredAt.After(end.MeasuredAt) {
+				dateKey := event.OccurredAt.In(s.location).Format("2006-01-02")
+				item := manualByDate[dateKey]
+				item.portions += event.Portions
+				item.grams += float64(event.Portions) * event.PortionWeightG
+				manualByDate[dateKey] = item
 				manualPortions += event.Portions
 				manualGrams += float64(event.Portions) * event.PortionWeightG
 			}
@@ -78,16 +88,49 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 			positiveConsumption += consumed
 			coverageDays += hours / 24
 		}
-		dateKey := end.MeasuredAt.In(s.location).Format("2006-01-02")
-		daily := dailyByDate[dateKey]
-		if daily == nil {
-			daily = &DailyConsumption{Date: dateKey}
-			dailyByDate[dateKey] = daily
+		if hours > 0 {
+			visibleConsumed := consumed
+			if visibleConsumed < 0 {
+				visibleConsumed = 0
+			}
+			cursor := start.MeasuredAt.In(s.location)
+			endLocal := end.MeasuredAt.In(s.location)
+			for cursor.Before(endLocal) {
+				nextDay := time.Date(cursor.Year(), cursor.Month(), cursor.Day(), 0, 0, 0, 0, s.location).AddDate(0, 0, 1)
+				segmentEnd := nextDay
+				if endLocal.Before(nextDay) {
+					segmentEnd = endLocal
+				}
+				fraction := segmentEnd.Sub(cursor).Hours() / hours
+				dateKey := cursor.Format("2006-01-02")
+				daily := dailyByDate[dateKey]
+				if daily == nil {
+					daily = &DailyConsumption{Date: dateKey}
+					dailyByDate[dateKey] = daily
+				}
+				daily.ConsumedG += visibleConsumed * fraction
+				daily.Measurements++
+				cursor = segmentEnd
+			}
 		}
-		daily.ConsumedG += consumed
-		daily.DispensedG += dispensed
-		daily.Portions += scheduledPortions + manualPortions
-		daily.Measurements++
+		for dateKey, item := range scheduledByDate {
+			daily := dailyByDate[dateKey]
+			if daily == nil {
+				daily = &DailyConsumption{Date: dateKey}
+				dailyByDate[dateKey] = daily
+			}
+			daily.DispensedG += item.grams
+			daily.Portions += item.portions
+		}
+		for dateKey, item := range manualByDate {
+			daily := dailyByDate[dateKey]
+			if daily == nil {
+				daily = &DailyConsumption{Date: dateKey}
+				dailyByDate[dateKey] = daily
+			}
+			daily.DispensedG += item.grams
+			daily.Portions += item.portions
+		}
 	}
 
 	// A short measurement gap (for example one hour after feeding) is not a
@@ -113,16 +156,16 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(daily, func(i, j int) bool { return daily[i].Date < daily[j].Date })
 
-	var latest *BowlMeasurement
+	latest, err := s.latestBowlMeasurement(r, catID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	var projection *float64
-	if len(measurements) > 0 {
-		copy := measurements[len(measurements)-1]
-		latest = &copy
-		if hasDailyEstimate {
-			projected := copy.FoodWeightG + scheduledGramsPerDay - averageDailyConsumption
-			projected = round2(projected)
-			projection = &projected
-		}
+	if latest != nil && hasDailyEstimate {
+		projected := latest.FoodWeightG + scheduledGramsPerDay - averageDailyConsumption
+		projected = round2(projected)
+		projection = &projected
 	}
 
 	writeJSON(w, http.StatusOK, CatSummary{
@@ -191,9 +234,38 @@ func (s *Server) portionEventsBetween(r *http.Request, catID int64, from, to tim
 	return events, rows.Err()
 }
 
+type portionTotals struct {
+	portions int
+	grams    float64
+}
+
+func (s *Server) latestBowlMeasurement(r *http.Request, catID int64) (*BowlMeasurement, error) {
+	measurement, err := scanBowlMeasurement(s.db.QueryRow(r.Context(), bowlMeasurementSelect+` WHERE cat_id = $1 ORDER BY measured_at DESC LIMIT 1`, catID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &measurement, nil
+}
+
 func countScheduledPortions(schedules []FeedingSchedule, start, end time.Time, location *time.Location) (int, float64) {
+	return sumPortionTotals(scheduledPortionsByDate(schedules, start, end, location))
+}
+
+func sumPortionTotals(byDate map[string]portionTotals) (int, float64) {
 	portions := 0
 	grams := 0.0
+	for _, item := range byDate {
+		portions += item.portions
+		grams += item.grams
+	}
+	return portions, grams
+}
+
+func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, location *time.Location) map[string]portionTotals {
+	byDate := make(map[string]portionTotals)
 	startLocal := start.In(location)
 	endLocal := end.In(location)
 	day := time.Date(startLocal.Year(), startLocal.Month(), startLocal.Day(), 0, 0, 0, 0, location)
@@ -207,13 +279,16 @@ func countScheduledPortions(schedules []FeedingSchedule, start, end time.Time, l
 			parsed, _ := time.Parse("15:04", normalized)
 			eventAt := time.Date(day.Year(), day.Month(), day.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
 			if eventAt.After(start) && !eventAt.After(end) {
-				portions += schedule.Portions
-				grams += float64(schedule.Portions) * schedule.PortionWeightG
+				dateKey := eventAt.Format("2006-01-02")
+				item := byDate[dateKey]
+				item.portions += schedule.Portions
+				item.grams += float64(schedule.Portions) * schedule.PortionWeightG
+				byDate[dateKey] = item
 			}
 		}
 		day = day.AddDate(0, 0, 1)
 	}
-	return portions, grams
+	return byDate
 }
 
 func round2(value float64) float64 {
