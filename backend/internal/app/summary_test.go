@@ -120,3 +120,15 @@ func TestDistributeZeroConsumptionKeepsMeasuredDays(t *testing.T) {
 		t.Fatalf("expected zero consumption values, got %#v", distributed)
 	}
 }
+
+func TestDistributeNegativeConsumptionStaysUnknown(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+
+	distributed := distributeConsumption(start, end, start, -5, location)
+
+	if len(distributed) != 0 {
+		t.Fatalf("expected anomalous negative consumption to have no daily values, got %#v", distributed)
+	}
+}

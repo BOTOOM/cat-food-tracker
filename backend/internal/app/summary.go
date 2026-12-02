@@ -90,9 +90,6 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 		}
 		if hours > 0 {
 			visibleConsumed := consumed
-			if visibleConsumed < 0 {
-				visibleConsumed = 0
-			}
 			availabilityStart := start.MeasuredAt
 			if start.FoodWeightG <= 0 && visibleConsumed > 0 {
 				if firstFood := firstPortionEventTime(schedules, manualEvents, start.MeasuredAt, end.MeasuredAt, s.location); firstFood != nil {
