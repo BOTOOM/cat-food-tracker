@@ -1,0 +1,39 @@
+import 'package:cat_food_tracker/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('cat model parses API payload', () {
+    final cat = Cat.fromJson({
+      'id': 1,
+      'name': 'Jack',
+      'sex': 'male',
+      'breed': 'Tabby',
+      'color': 'gris',
+      'microchip': '',
+      'birth_date': '2022-01-01T00:00:00Z',
+      'bowl_weight_g': 114,
+      'notes': '',
+    });
+
+    expect(cat.name, 'Jack');
+    expect(cat.bowlWeightG, 114);
+    expect(cat.birthDate, isNotNull);
+  });
+
+  test('summary parses daily consumption', () {
+    final summary = CatSummary.fromJson({
+      'latest_measurement': null,
+      'scheduled_portions_per_day': 2,
+      'scheduled_grams_per_day': 20,
+      'average_daily_consumption_g': 18.5,
+      'projected_food_weight_tomorrow_g': 95,
+      'intervals': [],
+      'daily': [
+        {'date': '2026-12-02', 'consumed_g': 18.5, 'dispensed_g': 20, 'portions': 2, 'measurements': 2}
+      ],
+    });
+
+    expect(summary.scheduledPortionsPerDay, 2);
+    expect(summary.daily.single.consumedG, 18.5);
+  });
+}

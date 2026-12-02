@@ -1,1 +1,168 @@
-# cat-food-tracker
+# Cat Food Tracker
+
+Private Android app for tracking Jack and Rosie's food consumption, bowl weights, body weight, feeder schedule, and health incidents.
+
+![Home screen](docs/screenshots/home.png)
+
+![Incident calendar](docs/screenshots/incidents-calendar.png)
+
+## Stack
+
+- **Mobile:** Flutter (Android), Spanish UI
+- **Backend:** Go REST API
+- **Database:** PostgreSQL, in a dedicated database named `cat_food_tracker`
+- **Deployment:** Docker / Docker Compose
+- **Auth:** one shared Bearer token (`API_TOKEN`)
+
+Redis is intentionally not required in the first version: the computations are small and run directly against PostgreSQL. A Redis cache can be added later for the summary endpoint if the server starts receiving heavier use.
+
+## Repository layout
+
+```text
+backend/   Go API, SQL migrations, Dockerfile
+mobile/    Flutter Android app
+docker-compose.yml
+.env.example
+```
+
+## Data tracked
+
+- Cat identity: name, sex, breed/pattern, color, microchip, birth date, notes
+- Empty-bowl weight for each cat
+- Bowl measurements: scale reading of bowl + food at a specific time
+- Feeder schedule: dispensing times, portions per time, grams per portion
+- Manual/refill portion events outside the programmed schedule
+- Cat body weight over time
+- Incidents/novelties such as vomiting, health, appetite, behavior, or other notes
+- Daily/historical consumption calculations and charts
+
+Litter-box events are intentionally out of scope because the cats share litter boxes.
+
+## Initial seeded data
+
+The migrations seed the initial records supplied on 2026-12-02:
+
+- Jack: male, tabby, reported age 4 years, empty bowl 114 g, first bowl measurement 217 g total at 12:03 COT (103 g food)
+- Rosie: female, black, empty bowl 113 g, first bowl measurement 201 g total at 12:03 COT (88 g food)
+
+No exact birth date is seeded because it was not provided.
+
+## Backend setup
+
+### 1. Create the PostgreSQL database
+
+On the PostgreSQL server:
+
+```sql
+CREATE DATABASE cat_food_tracker;
+```
+
+Use a dedicated database so this app does not mix tables with other applications using the same PostgreSQL server.
+
+### 2. Configure secrets
+
+Copy `.env.example` to `.env` and fill it in:
+
+```bash
+cp .env.example .env
+```
+
+Example:
+
+```env
+DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/cat_food_tracker?sslmode=disable
+API_TOKEN=replace-with-a-long-random-token
+TIMEZONE=America/Bogota
+```
+
+Generate a strong token, for example:
+
+```bash
+openssl rand -hex 32
+```
+
+### 3. Run with Docker Compose
+
+```bash
+docker compose up -d --build
+```
+
+The API runs on port `8080` by default. Migrations run automatically at startup.
+
+Health check:
+
+```bash
+curl http://localhost:8080/health
+```
+
+Authenticated request:
+
+```bash
+curl -H "Authorization: Bearer $API_TOKEN" http://localhost:8080/api/cats
+```
+
+## Android app setup
+
+```bash
+cd mobile
+flutter pub get
+flutter run
+```
+
+In the app's settings screen configure:
+
+- **Backend URL:** the server URL reachable from the phone, for example `https://your-domain.example` or `http://SERVER_IP:8080`
+- **Private token:** the same `API_TOKEN` configured on the backend
+
+For an Android emulator on the same machine as the backend, the default `http://10.0.2.2:8080` works. A physical phone must use the server IP/domain instead. HTTP cleartext is enabled so the app can reach a private LAN server, but HTTPS behind a reverse proxy is recommended because the bearer token is sent with every request.
+
+Build an APK:
+
+```bash
+cd mobile
+flutter build apk --debug
+```
+
+## How the consumption calculation works
+
+For two consecutive bowl measurements:
+
+```text
+food at start     = total scale weight - empty bowl weight
+food at end       = total scale weight - empty bowl weight
+food dispensed    = programmed portions + manually registered portions
+grams actually eaten = food at start + food dispensed - food at end
+```
+
+Each measurement defaults to the current time in the app, but the user can change it before saving. This matters because the backend counts scheduled feeder events between the two measurement timestamps.
+
+The summary endpoint also calculates:
+
+- configured portions per day
+- configured grams per day
+- average daily consumption from valid measurement intervals
+- a simple next-day food-weight projection:
+
+```text
+latest food weight + scheduled grams per day - average consumed grams per day
+```
+
+The daily average and projection only appear after valid measurement intervals cover at least 19.2 hours (80% of a day). This avoids treating a short post-feeding gap as representative of a full day. If the projection is negative, the app shows zero remaining food plus the estimated missing grams.
+
+Current limitation: historical calculations use the currently active feeder schedule. If the schedule changes, past intervals are not versioned yet. Manual extra/refill events are stored separately and are included.
+
+## Main API endpoints
+
+All endpoints except `/health` require `Authorization: Bearer <API_TOKEN>`.
+
+- `GET/POST /api/cats`
+- `GET/PUT/DELETE /api/cats/{id}`
+- `GET/POST /api/cats/{id}/bowl-measurements`
+- `GET/POST /api/cats/{id}/feeding-schedules`
+- `PUT/DELETE /api/feeding-schedules/{id}`
+- `GET/POST /api/cats/{id}/portion-events`
+- `GET/POST /api/cats/{id}/cat-weights`
+- `GET/POST /api/incidents`
+- `GET /api/cats/{id}/summary?days=30`
+
+Weights are represented in grams in the API. The app enters cat body weight in kilograms and converts it to grams.

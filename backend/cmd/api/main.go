@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"time"
+	_ "time/tzdata"
+
+	"cat-food-tracker/backend/internal/app"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	port := getenv("PORT", "8080")
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		log.Fatal("DATABASE_URL is required")
+	}
+	apiToken := os.Getenv("API_TOKEN")
+	if apiToken == "" {
+		log.Fatal("API_TOKEN is required")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		log.Fatalf("connect database: %v", err)
+	}
+	defer pool.Close()
+
+	if err := pool.Ping(ctx); err != nil {
+		log.Fatalf("ping database: %v", err)
+	}
+
+	if err := app.RunMigrations(ctx, pool); err != nil {
+		log.Fatalf("run migrations: %v", err)
+	}
+
+	server := app.NewServer(pool, apiToken, getenv("TIMEZONE", "America/Bogota"))
+	log.Printf("cat food tracker API listening on :%s", port)
+	log.Fatal(http.ListenAndServe(":"+port, server.Routes()))
+}
+
+func getenv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
