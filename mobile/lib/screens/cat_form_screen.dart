@@ -13,6 +13,8 @@ class CatFormScreen extends StatefulWidget {
   State<CatFormScreen> createState() => _CatFormScreenState();
 }
 
+String _decimalText(double value) => value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
+
 class _CatFormScreenState extends State<CatFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
@@ -33,7 +35,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
     _breed = TextEditingController(text: cat?.breed ?? '');
     _color = TextEditingController(text: cat?.color ?? '');
     _microchip = TextEditingController(text: cat?.microchip ?? '');
-    _bowlWeight = TextEditingController(text: cat == null ? '' : cat.bowlWeightG.toStringAsFixed(0));
+    _bowlWeight = TextEditingController(text: cat == null ? '' : _decimalText(cat.bowlWeightG));
     _notes = TextEditingController(text: cat?.notes ?? '');
     _sex = cat?.sex.isNotEmpty == true ? cat!.sex : 'unknown';
     _birthDate = cat?.birthDate;
