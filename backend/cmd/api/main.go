@@ -42,8 +42,16 @@ func main() {
 	}
 
 	server := app.NewServer(pool, apiToken, getenv("TIMEZONE", "America/Bogota"))
+	httpServer := &http.Server{
+		Addr:              ":" + port,
+		Handler:           server.Routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("cat food tracker API listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, server.Routes()))
+	log.Fatal(httpServer.ListenAndServe())
 }
 
 func getenv(key, fallback string) string {
