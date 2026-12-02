@@ -44,6 +44,7 @@ Future<bool> showBowlMeasurementSheet(BuildContext context, ApiClient api, Cat c
   final notesController = TextEditingController();
   DateTime measuredAt = DateTime.now();
   bool saving = false;
+  String? errorText;
   final saved = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -84,14 +85,27 @@ Future<bool> showBowlMeasurementSheet(BuildContext context, ApiClient api, Cat c
           controller: notesController,
           decoration: const InputDecoration(labelText: 'Nota (opcional)', border: OutlineInputBorder()),
         ),
-        const SizedBox(height: 16),
+        if (errorText != null) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+            child: Text(errorText!, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+          ),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 4),
         FilledButton.icon(
           onPressed: saving
               ? null
               : () async {
                   final total = double.tryParse(totalController.text.replaceAll(',', '.'));
                   if (total == null || total < 0) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ingresa un peso total válido')));
+                    setSheetState(() => errorText = 'Ingresa un peso total válido');
+                    return;
+                  }
+                  if (total < cat.bowlWeightG) {
+                    setSheetState(() => errorText = 'El peso total no puede ser menor que el plato vacío (${formatGrams(cat.bowlWeightG)})');
                     return;
                   }
                   setSheetState(() => saving = true);
@@ -101,7 +115,7 @@ Future<bool> showBowlMeasurementSheet(BuildContext context, ApiClient api, Cat c
                   } catch (error) {
                     if (context.mounted) {
                       setSheetState(() => saving = false);
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $error')));
+                      setSheetState(() => errorText = 'No se pudo guardar: $error');
                     }
                   }
                 },

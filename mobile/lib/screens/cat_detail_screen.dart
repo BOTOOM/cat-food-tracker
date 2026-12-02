@@ -372,7 +372,7 @@ class _SchedulesTab extends StatelessWidget {
           ...data.schedules.map((schedule) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.alarm),
-                  title: Text('${schedule.timeOfDay} · ${schedule.portions} porción${schedule.portions == 1 ? '' : 'es'}'),
+                  title: Text('${schedule.timeOfDay} · ${schedule.portions} ${schedule.portions == 1 ? 'porción' : 'porciones'}'),
                   subtitle: Text('${formatGrams(schedule.portionWeightG)} por porción · total ${formatGrams(schedule.portions * schedule.portionWeightG)}'),
                   trailing: IconButton(
                     tooltip: 'Eliminar',
@@ -390,7 +390,7 @@ class _SchedulesTab extends StatelessWidget {
           ...data.portionEvents.map((event) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.add_circle_outline),
-                  title: Text('${event.portions} porción${event.portions == 1 ? '' : 'es'} · ${formatGrams(event.portions * event.portionWeightG)}'),
+                  title: Text('${event.portions} ${event.portions == 1 ? 'porción' : 'porciones'} · ${formatGrams(event.portions * event.portionWeightG)}'),
                   subtitle: Text('${formatDateTime(event.occurredAt)} · ${event.source}${event.notes.isEmpty ? '' : '\n${event.notes}'}'),
                   trailing: IconButton(
                     tooltip: 'Eliminar',
