@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -58,15 +60,24 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
     if (await action()) _reload();
   }
 
-  Future<void> _confirmDelete(String label, Future<void> Function() delete) async {
+  Future<void> _confirmDelete(
+    String label,
+    Future<void> Function() delete,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar registro'),
         content: Text('¿Eliminar $label? Esta acción no se puede deshacer.'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Eliminar')),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Eliminar'),
+          ),
         ],
       ),
     );
@@ -76,7 +87,9 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       _reload();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo eliminar: $error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('No se pudo eliminar: $error')));
       }
     }
   }
@@ -114,8 +127,14 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     children: [
                       const Icon(Icons.error_outline, size: 48),
                       const SizedBox(height: 12),
-                      Text(snapshot.error.toString(), textAlign: TextAlign.center),
-                      TextButton(onPressed: _reload, child: const Text('Reintentar')),
+                      Text(
+                        snapshot.error.toString(),
+                        textAlign: TextAlign.center,
+                      ),
+                      TextButton(
+                        onPressed: _reload,
+                        child: const Text('Reintentar'),
+                      ),
                     ],
                   ),
                 ),
@@ -127,8 +146,17 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                 _FoodTab(
                   cat: widget.cat,
                   data: data,
-                  onMeasure: () => _run(() => showBowlMeasurementSheet(context, widget.api, widget.cat)),
-                  onPortionEvent: () => _run(() => showPortionEventSheet(context, widget.api, widget.cat)),
+                  onMeasure: () => _run(
+                    () => showBowlMeasurementSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                    ),
+                  ),
+                  onPortionEvent: () => _run(
+                    () =>
+                        showPortionEventSheet(context, widget.api, widget.cat),
+                  ),
                   onDeleteMeasurement: (measurement) => _confirmDelete(
                     'el pesaje del ${formatDateTime(measurement.measuredAt)}',
                     () => widget.api.deleteBowlMeasurement(measurement.id),
@@ -136,7 +164,9 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                 ),
                 _SchedulesTab(
                   data: data,
-                  onAdd: () => _run(() => showScheduleSheet(context, widget.api, widget.cat)),
+                  onAdd: () => _run(
+                    () => showScheduleSheet(context, widget.api, widget.cat),
+                  ),
                   onDelete: (schedule) => _confirmDelete(
                     'el horario de las ${schedule.timeOfDay}',
                     () => widget.api.deleteFeedingSchedule(schedule.id),
@@ -148,7 +178,9 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                 ),
                 _WeightsTab(
                   data: data,
-                  onAdd: () => _run(() => showCatWeightSheet(context, widget.api, widget.cat)),
+                  onAdd: () => _run(
+                    () => showCatWeightSheet(context, widget.api, widget.cat),
+                  ),
                   onDelete: (weight) => _confirmDelete(
                     'el peso del ${formatDateTime(weight.measuredAt)}',
                     () => widget.api.deleteCatWeight(weight.id),
@@ -162,7 +194,9 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     _selectedDay = selected;
                     _focusedDay = focused;
                   }),
-                  onAdd: () => _run(() => showIncidentSheet(context, widget.api, widget.cat)),
+                  onAdd: () => _run(
+                    () => showIncidentSheet(context, widget.api, widget.cat),
+                  ),
                   onDelete: (incident) => _confirmDelete(
                     'la novedad "${incident.title}"',
                     () => widget.api.deleteIncident(incident.id),
@@ -202,7 +236,13 @@ class _FoodTab extends StatelessWidget {
   final VoidCallback onPortionEvent;
   final void Function(BowlMeasurement measurement) onDeleteMeasurement;
 
-  const _FoodTab({required this.cat, required this.data, required this.onMeasure, required this.onPortionEvent, required this.onDeleteMeasurement});
+  const _FoodTab({
+    required this.cat,
+    required this.data,
+    required this.onMeasure,
+    required this.onPortionEvent,
+    required this.onDeleteMeasurement,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -215,9 +255,23 @@ class _FoodTab extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            MetricChip(label: 'Comida actual', value: latest == null ? 'Sin pesaje' : formatGrams(latest.foodWeightG), icon: Icons.restaurant_outlined),
-            MetricChip(label: 'Promedio diario', value: averageConsumptionLabel(summary), icon: Icons.insights_outlined),
-            MetricChip(label: 'Programado/día', value: formatGrams(summary.scheduledGramsPerDay), icon: Icons.schedule_outlined),
+            MetricChip(
+              label: 'Comida actual',
+              value: latest == null
+                  ? 'Sin pesaje'
+                  : formatGrams(latest.foodWeightG),
+              icon: Icons.restaurant_outlined,
+            ),
+            MetricChip(
+              label: 'Promedio diario',
+              value: averageConsumptionLabel(summary),
+              icon: Icons.insights_outlined,
+            ),
+            MetricChip(
+              label: 'Programado/día',
+              value: formatGrams(summary.scheduledGramsPerDay),
+              icon: Icons.schedule_outlined,
+            ),
             MetricChip(
               label: 'Pronóstico mañana',
               value: projectedFoodLabel(summary),
@@ -250,39 +304,72 @@ class _FoodTab extends StatelessWidget {
         const SizedBox(height: 8),
         ConsumptionChart(daily: summary.daily),
         const SizedBox(height: 20),
-        Text('Cálculos entre pesajes', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Cálculos entre pesajes',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (summary.intervals.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Haz al menos dos pesajes para calcular cuánto comió realmente.')))
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Haz al menos dos pesajes para calcular cuánto comió realmente.',
+              ),
+            ),
+          )
         else
-          ...summary.intervals.reversed.map((interval) => Card(
-                child: ListTile(
-                  leading: Icon(interval.anomalous ? Icons.warning_amber_outlined : Icons.check_circle_outline, color: interval.anomalous ? Colors.orange : Colors.green),
-                  title: Text('${formatGrams(interval.consumedG)} comidos en ${interval.hours.toStringAsFixed(1)} h'),
-                  subtitle: Text(
-                    '${formatDateTime(interval.startMeasuredAt)} → ${formatDateTime(interval.endMeasuredAt)}\nDispensado: ${formatGrams(interval.dispensedG)} · ${interval.scheduledPortions + interval.manualPortions} porciones',
-                  ),
-                  isThreeLine: true,
+          ...summary.intervals.reversed.map(
+            (interval) => Card(
+              child: ListTile(
+                leading: Icon(
+                  interval.anomalous
+                      ? Icons.warning_amber_outlined
+                      : Icons.check_circle_outline,
+                  color: interval.anomalous ? Colors.orange : Colors.green,
                 ),
-              )),
+                title: Text(
+                  '${formatGrams(interval.consumedG)} comidos en ${interval.hours.toStringAsFixed(1)} h',
+                ),
+                subtitle: Text(
+                  '${formatDateTime(interval.startMeasuredAt)} → ${formatDateTime(interval.endMeasuredAt)}\nDispensado: ${formatGrams(interval.dispensedG)} · ${interval.scheduledPortions + interval.manualPortions} porciones',
+                ),
+                isThreeLine: true,
+              ),
+            ),
+          ),
         const SizedBox(height: 20),
-        Text('Pesajes del plato', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Pesajes del plato',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (data.measurements.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Todavía no hay pesajes.')))
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Todavía no hay pesajes.'),
+            ),
+          )
         else
-          ...data.measurements.map((measurement) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.scale_outlined),
-                  title: Text('Total ${formatGrams(measurement.totalWeightG)} · comida ${formatGrams(measurement.foodWeightG)}'),
-                  subtitle: Text('${formatDateTime(measurement.measuredAt)}${measurement.notes.isEmpty ? '' : '\n${measurement.notes}'}'),
-                  trailing: IconButton(
-                    tooltip: 'Eliminar',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => onDeleteMeasurement(measurement),
-                  ),
+          ...data.measurements.map(
+            (measurement) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.scale_outlined),
+                title: Text(
+                  'Total ${formatGrams(measurement.totalWeightG)} · comida ${formatGrams(measurement.foodWeightG)}',
                 ),
-              )),
+                subtitle: Text(
+                  '${formatDateTime(measurement.measuredAt)}${measurement.notes.isEmpty ? '' : '\n${measurement.notes}'}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDeleteMeasurement(measurement),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -294,16 +381,31 @@ class ConsumptionChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final values = daily.where((item) => item.consumedG >= 0).toList();
+    final values = daily
+        .where((item) => item.consumedG >= 0 && item.consumedG.isFinite)
+        .toList();
     if (values.length < 2) {
       return const Card(
         child: SizedBox(
           height: 160,
-          child: Center(child: Padding(padding: EdgeInsets.all(16), child: Text('La gráfica aparecerá cuando haya suficientes pesajes.'))),
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'La gráfica aparecerá cuando haya suficientes pesajes.',
+              ),
+            ),
+          ),
         ),
       );
     }
-    final spots = [for (var i = 0; i < values.length; i++) FlSpot(i.toDouble(), values[i].consumedG)];
+    final spots = [
+      for (var i = 0; i < values.length; i++)
+        FlSpot(i.toDouble(), values[i].consumedG),
+    ];
+    final maxValue = values.map((item) => item.consumedG).reduce(math.max);
+    final maxY = math.max(1.0, maxValue * 1.2);
+    final bottomInterval = values.length > 14 ? 2.0 : 1.0;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 20, 16, 12),
@@ -312,24 +414,47 @@ class ConsumptionChart extends StatelessWidget {
           child: LineChart(
             LineChartData(
               minY: 0,
+              maxY: maxY,
               gridData: const FlGridData(show: true),
               borderData: FlBorderData(show: false),
               titlesData: FlTitlesData(
-                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    interval: 1,
+                    interval: bottomInterval,
                     getTitlesWidget: (value, meta) {
                       final index = value.toInt();
-                      if (index < 0 || index >= values.length || index % 2 != 0) return const SizedBox.shrink();
+                      if (index < 0 ||
+                          index >= values.length ||
+                          index % 2 != 0) {
+                        return const SizedBox.shrink();
+                      }
                       final parts = values[index].date.split('-');
-                      return Text(parts.length == 3 ? '${parts[2]}/${parts[1]}' : values[index].date, style: const TextStyle(fontSize: 10));
+                      return Text(
+                        parts.length == 3
+                            ? '${parts[2]}/${parts[1]}'
+                            : values[index].date,
+                        style: const TextStyle(fontSize: 10),
+                      );
                     },
                   ),
                 ),
-                leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 42, getTitlesWidget: (value, meta) => Text('${value.toInt()}g', style: const TextStyle(fontSize: 10)))),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 42,
+                    getTitlesWidget: (value, meta) => Text(
+                      '${value.toInt()}g',
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                  ),
+                ),
               ),
               lineBarsData: [
                 LineChartBarData(
@@ -338,7 +463,11 @@ class ConsumptionChart extends StatelessWidget {
                   color: Theme.of(context).colorScheme.primary,
                   barWidth: 3,
                   dotData: const FlDotData(show: true),
-                  belowBarData: BarAreaData(show: true, color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.14)),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    color: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.14),
+                  ),
                 ),
               ],
             ),
@@ -355,50 +484,89 @@ class _SchedulesTab extends StatelessWidget {
   final void Function(FeedingSchedule schedule) onDelete;
   final void Function(PortionEvent event) onDeletePortionEvent;
 
-  const _SchedulesTab({required this.data, required this.onAdd, required this.onDelete, required this.onDeletePortionEvent});
+  const _SchedulesTab({
+    required this.data,
+    required this.onAdd,
+    required this.onDelete,
+    required this.onDeletePortionEvent,
+  });
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        FilledButton.icon(onPressed: onAdd, icon: const Icon(Icons.add_alarm), label: const Text('Agregar horario de dispensación')),
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_alarm),
+          label: const Text('Agregar horario de dispensación'),
+        ),
         const SizedBox(height: 16),
-        Text('Programación del comedero', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Programación del comedero',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (data.schedules.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Configura las horas y porciones que salen del comedero.')))
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Configura las horas y porciones que salen del comedero.',
+              ),
+            ),
+          )
         else
-          ...data.schedules.map((schedule) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.alarm),
-                  title: Text('${schedule.timeOfDay} · ${schedule.portions} ${schedule.portions == 1 ? 'porción' : 'porciones'}'),
-                  subtitle: Text('${formatGrams(schedule.portionWeightG)} por porción · total ${formatGrams(schedule.portions * schedule.portionWeightG)}'),
-                  trailing: IconButton(
-                    tooltip: 'Eliminar',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => onDelete(schedule),
-                  ),
+          ...data.schedules.map(
+            (schedule) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.alarm),
+                title: Text(
+                  '${schedule.timeOfDay} · ${schedule.portions} ${schedule.portions == 1 ? 'porción' : 'porciones'}',
                 ),
-              )),
+                subtitle: Text(
+                  '${formatGrams(schedule.portionWeightG)} por porción · total ${formatGrams(schedule.portions * schedule.portionWeightG)}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDelete(schedule),
+                ),
+              ),
+            ),
+          ),
         const SizedBox(height: 20),
-        Text('Salidas manuales o extra', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Salidas manuales o extra',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (data.portionEvents.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No hay registros adicionales.')))
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No hay registros adicionales.'),
+            ),
+          )
         else
-          ...data.portionEvents.map((event) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.add_circle_outline),
-                  title: Text('${event.portions} ${event.portions == 1 ? 'porción' : 'porciones'} · ${formatGrams(event.portions * event.portionWeightG)}'),
-                  subtitle: Text('${formatDateTime(event.occurredAt)} · ${event.source}${event.notes.isEmpty ? '' : '\n${event.notes}'}'),
-                  trailing: IconButton(
-                    tooltip: 'Eliminar',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => onDeletePortionEvent(event),
-                  ),
+          ...data.portionEvents.map(
+            (event) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: Text(
+                  '${event.portions} ${event.portions == 1 ? 'porción' : 'porciones'} · ${formatGrams(event.portions * event.portionWeightG)}',
                 ),
-              )),
+                subtitle: Text(
+                  '${formatDateTime(event.occurredAt)} · ${event.source}${event.notes.isEmpty ? '' : '\n${event.notes}'}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDeletePortionEvent(event),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -409,20 +577,50 @@ class _WeightsTab extends StatelessWidget {
   final VoidCallback onAdd;
   final void Function(CatWeight weight) onDelete;
 
-  const _WeightsTab({required this.data, required this.onAdd, required this.onDelete});
+  const _WeightsTab({
+    required this.data,
+    required this.onAdd,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
     final ascending = data.weights.reversed.toList();
+    final weightValues = ascending
+        .map((weight) => weight.weightG / 1000)
+        .toList();
+    double? minY;
+    double? maxY;
+    if (weightValues.length >= 2) {
+      final minWeight = weightValues.reduce(math.min);
+      final maxWeight = weightValues.reduce(math.max);
+      final padding = math.max(0.2, (maxWeight - minWeight) * 0.15);
+      minY = math.max(0, minWeight - padding);
+      maxY = maxWeight + padding;
+    }
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        FilledButton.icon(onPressed: onAdd, icon: const Icon(Icons.monitor_weight_outlined), label: const Text('Registrar peso del gato')),
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.monitor_weight_outlined),
+          label: const Text('Registrar peso del gato'),
+        ),
         const SizedBox(height: 16),
-        Text('Evolución del peso', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Evolución del peso',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (ascending.length < 2)
-          const Card(child: SizedBox(height: 150, child: Center(child: Text('Registra al menos dos pesos para ver la gráfica.'))))
+          const Card(
+            child: SizedBox(
+              height: 150,
+              child: Center(
+                child: Text('Registra al menos dos pesos para ver la gráfica.'),
+              ),
+            ),
+          )
         else
           Card(
             child: Padding(
@@ -431,26 +629,50 @@ class _WeightsTab extends StatelessWidget {
                 height: 190,
                 child: LineChart(
                   LineChartData(
+                    minY: minY,
+                    maxY: maxY,
                     gridData: const FlGridData(show: true),
                     borderData: FlBorderData(show: false),
                     titlesData: FlTitlesData(
-                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
+                      rightTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
                       bottomTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true,
                           getTitlesWidget: (value, meta) {
                             final index = value.toInt();
-                            if (index < 0 || index >= ascending.length) return const SizedBox.shrink();
-                            return Text(formatDate(ascending[index].measuredAt).substring(0, 5), style: const TextStyle(fontSize: 10));
+                            if (index < 0 || index >= ascending.length) {
+                              return const SizedBox.shrink();
+                            }
+                            return Text(
+                              formatDate(ascending[index].measuredAt)
+                                  .substring(0, 5),
+                              style: const TextStyle(fontSize: 10),
+                            );
                           },
                         ),
                       ),
-                      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 48, getTitlesWidget: (value, meta) => Text(value.toStringAsFixed(1), style: const TextStyle(fontSize: 10)))),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 48,
+                          getTitlesWidget: (value, meta) => Text(
+                            value.toStringAsFixed(1),
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                        ),
+                      ),
                     ),
                     lineBarsData: [
                       LineChartBarData(
-                        spots: [for (var i = 0; i < ascending.length; i++) FlSpot(i.toDouble(), ascending[i].weightG / 1000)],
+                        spots: [
+                          for (var i = 0; i < ascending.length; i++)
+                            FlSpot(i.toDouble(), ascending[i].weightG / 1000),
+                        ],
                         isCurved: true,
                         barWidth: 3,
                         color: Theme.of(context).colorScheme.primary,
@@ -463,18 +685,22 @@ class _WeightsTab extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 16),
-        ...data.weights.map((weight) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.monitor_weight_outlined),
-                title: Text(formatKgFromGrams(weight.weightG)),
-                subtitle: Text('${formatDateTime(weight.measuredAt)}${weight.notes.isEmpty ? '' : '\n${weight.notes}'}'),
-                trailing: IconButton(
-                  tooltip: 'Eliminar',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => onDelete(weight),
-                ),
+        ...data.weights.map(
+          (weight) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.monitor_weight_outlined),
+              title: Text(formatKgFromGrams(weight.weightG)),
+              subtitle: Text(
+                '${formatDateTime(weight.measuredAt)}${weight.notes.isEmpty ? '' : '\n${weight.notes}'}',
               ),
-            )),
+              trailing: IconButton(
+                tooltip: 'Eliminar',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => onDelete(weight),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -497,15 +723,24 @@ class _IncidentsTab extends StatelessWidget {
     required this.onDelete,
   });
 
-  bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
   Widget build(BuildContext context) {
-    final selectedIncidents = incidents.where((incident) => _sameDay(incident.occurredAt.toLocal(), selectedDay)).toList();
+    final selectedIncidents = incidents
+        .where(
+          (incident) => _sameDay(incident.occurredAt.toLocal(), selectedDay),
+        )
+        .toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        FilledButton.icon(onPressed: onAdd, icon: const Icon(Icons.add_alert), label: const Text('Registrar novedad')),
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_alert),
+          label: const Text('Registrar novedad'),
+        ),
         const SizedBox(height: 16),
         Card(
           child: TableCalendar<Incident>(
@@ -514,33 +749,55 @@ class _IncidentsTab extends StatelessWidget {
             focusedDay: focusedDay,
             selectedDayPredicate: (day) => _sameDay(day, selectedDay),
             onDaySelected: onDaySelected,
-            eventLoader: (day) => incidents.where((incident) => _sameDay(incident.occurredAt.toLocal(), day)).toList(),
+            eventLoader: (day) => incidents
+                .where(
+                  (incident) => _sameDay(incident.occurredAt.toLocal(), day),
+                )
+                .toList(),
             calendarStyle: const CalendarStyle(
-              markerDecoration: BoxDecoration(color: Colors.orange, shape: BoxShape.circle),
-              todayDecoration: BoxDecoration(color: Colors.teal, shape: BoxShape.circle),
+              markerDecoration: BoxDecoration(
+                color: Colors.orange,
+                shape: BoxShape.circle,
+              ),
+              todayDecoration: BoxDecoration(
+                color: Colors.teal,
+                shape: BoxShape.circle,
+              ),
             ),
             headerStyle: const HeaderStyle(formatButtonVisible: false),
           ),
         ),
         const SizedBox(height: 16),
-        Text('Novedades del ${formatDate(selectedDay)}', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Novedades del ${formatDate(selectedDay)}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (selectedIncidents.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No hay novedades en esta fecha.')))
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No hay novedades en esta fecha.'),
+            ),
+          )
         else
-          ...selectedIncidents.map((incident) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.event_note_outlined),
-                  title: Text(incident.title),
-                  subtitle: Text('${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}'),
-                  isThreeLine: incident.notes.isNotEmpty,
-                  trailing: IconButton(
-                    tooltip: 'Eliminar',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => onDelete(incident),
-                  ),
+          ...selectedIncidents.map(
+            (incident) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.event_note_outlined),
+                title: Text(incident.title),
+                subtitle: Text(
+                  '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
                 ),
-              )),
+                isThreeLine: incident.notes.isNotEmpty,
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDelete(incident),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

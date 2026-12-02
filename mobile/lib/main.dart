@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 
 import 'api_client.dart';
+import 'pet_style.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
 import 'settings_store.dart';
@@ -36,7 +37,8 @@ class _CatFoodTrackerAppState extends State<CatFoodTrackerApp> {
     });
   }
 
-  ApiClient _apiFor(AppSettings settings) => ApiClient(baseUrl: settings.baseUrl, token: settings.token);
+  ApiClient _apiFor(AppSettings settings) =>
+      ApiClient(baseUrl: settings.baseUrl, token: settings.token);
 
   Future<void> _openSettings(BuildContext context) async {
     final current = _settings;
@@ -52,28 +54,21 @@ class _CatFoodTrackerAppState extends State<CatFoodTrackerApp> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xff0f766e),
-      brightness: Brightness.light,
-    );
     return MaterialApp(
       title: 'Comida de gatos',
       debugShowCheckedModeBanner: false,
       locale: const Locale('es'),
       supportedLocales: const [Locale('es')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: colorScheme,
-        cardTheme: const CardThemeData(margin: EdgeInsets.zero),
-        inputDecorationTheme: const InputDecorationTheme(filled: false),
-      ),
+      theme: buildPetTheme(),
       home: FutureBuilder<AppSettings>(
         future: _settingsFuture,
         builder: (context, snapshot) {
           final settings = _settings ?? snapshot.data;
           if (settings == null) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
           }
           return HomeScreen(
             key: ValueKey('${settings.baseUrl}|${settings.token.length}'),
