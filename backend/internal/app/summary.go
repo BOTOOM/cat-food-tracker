@@ -290,7 +290,7 @@ func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, 
 
 func distributeConsumption(start, end, availabilityStart time.Time, consumed float64, location *time.Location) map[string]float64 {
 	result := make(map[string]float64)
-	if consumed <= 0 || !end.After(start) {
+	if consumed < 0 || !end.After(start) {
 		return result
 	}
 	if availabilityStart.Before(start) {
@@ -303,23 +303,43 @@ func distributeConsumption(start, end, availabilityStart time.Time, consumed flo
 	if distributionHours <= 0 {
 		return result
 	}
-	// Local midnight is not a safe iteration primitive in zones that skip or
-	// repeat it. Uniform time chunks always advance in absolute time; assigning
-	// each chunk by its midpoint keeps the daily split stable across those
-	// transitions. Consumption within a day is unknowable from two scale
-	// measurements, so this preserves the existing uniform-time approximation.
-	const chunk = 15 * time.Minute
 	for cursor := availabilityStart; cursor.Before(end); {
-		segmentEnd := cursor.Add(chunk)
-		if end.Before(segmentEnd) {
-			segmentEnd = end
+		nextBoundary, ok := nextLocalDateTransition(cursor, location)
+		segmentEnd := end
+		if ok && nextBoundary.Before(segmentEnd) {
+			segmentEnd = nextBoundary
 		}
-		midpoint := cursor.Add(segmentEnd.Sub(cursor) / 2)
+		if !segmentEnd.After(cursor) {
+			break
+		}
 		fraction := segmentEnd.Sub(cursor).Hours() / distributionHours
-		result[midpoint.In(location).Format("2006-01-02")] += consumed * fraction
+		result[cursor.In(location).Format("2006-01-02")] += consumed * fraction
 		cursor = segmentEnd
 	}
 	return result
+}
+
+func nextLocalDateTransition(instant time.Time, location *time.Location) (time.Time, bool) {
+	startDate := instant.In(location).Format("2006-01-02")
+	probe := instant
+	for range 14 {
+		probe = probe.Add(6 * time.Hour)
+		if probe.In(location).Format("2006-01-02") == startDate {
+			continue
+		}
+		low := instant
+		high := probe
+		for high.Sub(low) > time.Nanosecond {
+			midpoint := low.Add(high.Sub(low) / 2)
+			if midpoint.In(location).Format("2006-01-02") == startDate {
+				low = midpoint
+			} else {
+				high = midpoint
+			}
+		}
+		return high, true
+	}
+	return time.Time{}, false
 }
 
 func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEvent, start, end time.Time, location *time.Location) *time.Time {
