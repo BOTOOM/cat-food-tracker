@@ -238,7 +238,7 @@ type portionTotals struct {
 }
 
 func (s *Server) latestBowlMeasurement(r *http.Request, catID int64) (*BowlMeasurement, error) {
-	measurement, err := scanBowlMeasurement(s.db.QueryRow(r.Context(), bowlMeasurementSelect+` WHERE cat_id = $1 ORDER BY measured_at DESC LIMIT 1`, catID))
+	measurement, err := scanBowlMeasurement(s.db.QueryRow(r.Context(), bowlMeasurementSelect+` WHERE cat_id = $1 AND measured_at <= $2 ORDER BY measured_at DESC LIMIT 1`, catID, time.Now()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
