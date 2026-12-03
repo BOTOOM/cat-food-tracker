@@ -513,7 +513,7 @@ class ConsumptionChart extends StatelessWidget {
     for (
       var day = first;
       !day.isAfter(last);
-      day = day.add(const Duration(days: 1))
+      day = DateTime(day.year, day.month, day.day + 1)
     ) {
       final key =
           '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
@@ -567,7 +567,11 @@ class ConsumptionChart extends StatelessWidget {
                       if (index < 0 || index >= rows.length || index % 2 != 0) {
                         return const SizedBox.shrink();
                       }
-                      final date = first.add(Duration(days: index));
+                      final date = DateTime(
+                        first.year,
+                        first.month,
+                        first.day + index,
+                      );
                       return Text(
                         '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}',
                         style: const TextStyle(fontSize: 10),
