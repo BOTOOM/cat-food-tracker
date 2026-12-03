@@ -195,3 +195,25 @@ func TestFirstFoodCountsSimultaneousSchedulesOnce(t *testing.T) {
 		t.Fatalf("expected remaining simultaneous food at %v, got %v", want, found)
 	}
 }
+
+func TestFirstFoodIgnoresDecimalMissedPortionRounding(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+	schedules := []FeedingSchedule{
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 0.1},
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 0.2},
+	}
+	missed := PortionEvent{
+		OccurredAt:     time.Date(2026, 12, 1, 8, 0, 0, 0, location),
+		Portions:       -1,
+		PortionWeightG: 0.3,
+		Source:         "missed",
+	}
+
+	found := firstPortionEventTime(schedules, []PortionEvent{missed}, start, end, location)
+
+	if found != nil {
+		t.Fatalf("expected fully missed decimal portions to provide no food, got %v", found)
+	}
+}

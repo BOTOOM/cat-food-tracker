@@ -387,7 +387,7 @@ func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEv
 			}
 		}
 		for eventAt, scheduledGrams := range scheduledGramsByMinute {
-			if scheduledGrams > missedGramsAt(manualEvents, eventAt) {
+			if scheduledGrams-missedGramsAt(manualEvents, eventAt) > 0.000001 {
 				consider(eventAt)
 			}
 		}
