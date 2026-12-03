@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
@@ -147,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () => _openDetail(cat),
                   onEdit: () => _openCatForm(cat),
                   onQuickMeasure: () async {
-                    final saved = await showBowlMeasurementSheet(
+                    final saved = await showCatWeightSheet(
                       context,
                       widget.api,
                       cat,
@@ -226,7 +228,25 @@ class HomeHero extends StatelessWidget {
   }
 }
 
-class CatCard extends StatelessWidget {
+class _HomeCatData {
+  final CatSummary summary;
+  final List<CatWeight> weights;
+
+  _HomeCatData({required this.summary, required this.weights});
+}
+
+Future<_HomeCatData> _loadHomeCatData(ApiClient api, int catId) async {
+  final results = await Future.wait([
+    api.catSummary(catId, days: 14),
+    api.listCatWeights(catId),
+  ]);
+  return _HomeCatData(
+    summary: results[0] as CatSummary,
+    weights: results[1] as List<CatWeight>,
+  );
+}
+
+class CatCard extends StatefulWidget {
   final Cat cat;
   final ApiClient api;
   final VoidCallback onTap;
@@ -243,16 +263,39 @@ class CatCard extends StatelessWidget {
   });
 
   @override
+  State<CatCard> createState() => _CatCardState();
+}
+
+class _CatCardState extends State<CatCard> {
+  String _dateKey(DateTime value) {
+    final local = value.toLocal();
+    return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+  }
+
+  String _yesterdayConsumption(CatSummary summary) {
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final key = _dateKey(yesterday);
+    for (final day in summary.daily) {
+      if (day.date == key && day.consumedG >= 0 && day.measurements > 0) {
+        return formatGrams(day.consumedG);
+      }
+    }
+    return 'Sin datos';
+  }
+
+  String _weightLabel(CatWeight? weight) {
+    if (weight == null) return 'Peso: sin registro';
+    return 'Peso: ${(weight.weightG / 1000).toStringAsFixed(1)} kg';
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final subtitleParts = [
-      sexLabel(cat.sex),
-      if (cat.color.isNotEmpty) cat.color,
-      if (cat.breed.isNotEmpty) cat.breed,
-    ];
+    final cat = widget.cat;
+    final dataFuture = _loadHomeCatData(widget.api, cat.id);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         child: Stack(
           children: [
             const Positioned(
@@ -261,15 +304,16 @@ class CatCard extends StatelessWidget {
               child: ScratchMarks(color: Color(0x12C74F45)),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        width: 56,
-                        height: 56,
+                        width: 64,
+                        height: 64,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
@@ -278,94 +322,122 @@ class CatCard extends StatelessWidget {
                             end: Alignment.bottomRight,
                           ),
                         ),
-                        child: Center(
-                          child: Text(
-                            cat.name.isEmpty
-                                ? '?'
-                                : cat.name.substring(0, 1).toUpperCase(),
-                            style: const TextStyle(
-                              fontSize: 25,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
+                        child: const Icon(
+                          Icons.pets,
+                          color: Colors.white,
+                          size: 34,
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.name,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            Text(subtitleParts.join(' · ')),
-                          ],
+                        child: FutureBuilder<_HomeCatData>(
+                          future: dataFuture,
+                          builder: (context, snapshot) {
+                            final data = snapshot.data;
+                            final latestWeight =
+                                data == null || data.weights.isEmpty
+                                ? null
+                                : data.weights.first;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 4,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        cat.name,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineSmall,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(_weightLabel(latestWeight)),
+                                      if (latestWeight != null)
+                                        Text(
+                                          formatDate(latestWeight.measuredAt),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 3,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        'Ayer comió',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium,
+                                      ),
+                                      Text(
+                                        data == null
+                                            ? '...'
+                                            : _yesterdayConsumption(
+                                                data.summary,
+                                              ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                       IconButton(
-                        onPressed: onEdit,
+                        onPressed: widget.onEdit,
                         icon: const Icon(Icons.edit_outlined),
                         tooltip: 'Editar',
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  FutureBuilder<CatSummary>(
-                    future: api.catSummary(cat.id),
+                  FutureBuilder<_HomeCatData>(
+                    future: dataFuture,
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) {
-                        return const LinearProgressIndicator(minHeight: 2);
+                        return const SizedBox(
+                          height: 138,
+                          child: Center(
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
+                        );
                       }
-                      final summary = snapshot.data!;
-                      final latest = summary.latestMeasurement;
-                      return Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          MetricChip(
-                            label: 'Plato vacío',
-                            value: formatGrams(cat.bowlWeightG),
-                            icon: Icons.scale_outlined,
-                          ),
-                          MetricChip(
-                            label: 'Comida actual',
-                            value: latest == null
-                                ? 'Sin pesaje'
-                                : formatGrams(latest.foodWeightG),
-                            icon: Icons.restaurant_outlined,
-                          ),
-                          MetricChip(
-                            label: 'Porciones/día',
-                            value: summary.scheduledPortionsPerDay.toString(),
-                            icon: Icons.schedule_outlined,
-                          ),
-                          MetricChip(
-                            label: 'Promedio comido',
-                            value: averageConsumptionLabel(summary),
-                            icon: Icons.insights_outlined,
-                          ),
-                        ],
+                      return WeeklyConsumptionBars(
+                        daily: snapshot.data!.summary.daily,
                       );
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed: onQuickMeasure,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFC9E4DC),
+                            foregroundColor: PetColors.cocoa,
+                          ),
+                          onPressed: widget.onQuickMeasure,
                           icon: const Icon(Icons.scale_outlined),
-                          label: const Text('Pesar plato'),
+                          label: const Text('Ingreso peso'),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: onTap,
+                          onPressed: widget.onTap,
                           icon: const Icon(Icons.insights_outlined),
-                          label: const Text('Ver detalle'),
+                          label: const Text('Ver detalles'),
                         ),
                       ),
                     ],
@@ -376,6 +448,96 @@ class CatCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class WeeklyConsumptionBars extends StatelessWidget {
+  final List<DailyConsumption> daily;
+
+  const WeeklyConsumptionBars({super.key, required this.daily});
+
+  String _key(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final byDate = {for (final item in daily) item.date: item};
+    final values = List<double?>.generate(7, (index) {
+      final item = byDate[_key(monday.add(Duration(days: index)))];
+      if (item == null || item.consumedG < 0 || item.measurements == 0) {
+        return null;
+      }
+      return item.consumedG;
+    });
+    final maxValue = values.whereType<double>().fold<double>(
+      0,
+      (max, value) => math.max(max, value),
+    );
+    const labels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Comida semanal', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 142,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var index = 0; index < 7; index++)
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      SizedBox(
+                        height: 20,
+                        child: Text(
+                          values[index] == null
+                              ? ''
+                              : formatGrams(values[index]!),
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        width: 34,
+                        height: values[index] == null
+                            ? 5
+                            : math.max(
+                                12.0,
+                                82 * values[index]! / math.max(maxValue, 1),
+                              ),
+                        decoration: BoxDecoration(
+                          color: values[index] == null
+                              ? PetColors.sand
+                              : index + 1 > today.weekday
+                              ? PetColors.sand
+                              : PetColors.coral.withValues(
+                                  alpha: index + 1 == today.weekday ? 1 : .72,
+                                ),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(8),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Container(height: 1, color: const Color(0xFFD8C6B4)),
+                      const SizedBox(height: 5),
+                      Text(
+                        labels[index],
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

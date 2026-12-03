@@ -33,7 +33,9 @@ docker-compose.yml
 - Feeder schedule: dispensing times, portions per time, grams per portion
 - Manual/refill portion events outside the programmed schedule
 - Cat body weight over time
-- Incidents/novelties such as vomiting, health, appetite, behavior, or other notes
+- Health records for vaccines, surgeries/sterilization, medications, and deworming
+- Incidents/novelties such as vomiting, sleep changes, symptoms, food notes, health, appetite, behavior, or other notes
+- Missed feeder dispensing corrections using signed portion events
 - Daily/historical consumption calculations and charts
 
 Litter-box events are intentionally out of scope because the cats share litter boxes.
@@ -159,11 +161,17 @@ All endpoints except `/health` require `Authorization: Bearer <API_TOKEN>`.
 - `GET/POST /api/cats`
 - `GET/PUT/DELETE /api/cats/{id}`
 - `GET/POST /api/cats/{id}/bowl-measurements`
+- `PUT/DELETE /api/bowl-measurements/{id}`
 - `GET/POST /api/cats/{id}/feeding-schedules`
 - `PUT/DELETE /api/feeding-schedules/{id}`
 - `GET/POST /api/cats/{id}/portion-events`
+- `PUT/DELETE /api/portion-events/{id}`
 - `GET/POST /api/cats/{id}/cat-weights`
+- `PUT/DELETE /api/cat-weights/{id}`
+- `GET/POST /api/cats/{id}/health-records`
+- `PUT/DELETE /api/health-records/{id}`
 - `GET/POST /api/incidents`
+- `PUT/DELETE /api/incidents/{id}`
 - `GET /api/cats/{id}/summary?days=30`
 
 Weights are represented in grams in the API. The app enters cat body weight in kilograms and converts it to grams.

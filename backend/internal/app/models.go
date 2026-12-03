@@ -96,6 +96,30 @@ type CatWeightInput struct {
 	Notes      string    `json:"notes"`
 }
 
+type HealthRecord struct {
+	ID         int64      `json:"id"`
+	CatID      int64      `json:"cat_id"`
+	Category   string     `json:"category"`
+	Name       string     `json:"name"`
+	OccurredOn time.Time  `json:"occurred_on"`
+	NextDueOn  *time.Time `json:"next_due_on,omitempty"`
+	Dosage     string     `json:"dosage"`
+	Frequency  string     `json:"frequency"`
+	Notes      string     `json:"notes"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type HealthRecordInput struct {
+	Category   string `json:"category"`
+	Name       string `json:"name"`
+	OccurredOn string `json:"occurred_on"`
+	NextDueOn  string `json:"next_due_on"`
+	Dosage     string `json:"dosage"`
+	Frequency  string `json:"frequency"`
+	Notes      string `json:"notes"`
+}
+
 type Incident struct {
 	ID         int64     `json:"id"`
 	CatID      *int64    `json:"cat_id,omitempty"`
