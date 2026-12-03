@@ -276,7 +276,7 @@ class _CatCardState extends State<CatCard> {
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final key = _dateKey(yesterday);
     for (final day in summary.daily) {
-      if (day.date == key && day.consumedG >= 0) {
+      if (day.date == key && day.consumedG >= 0 && day.measurements > 0) {
         return formatGrams(day.consumedG);
       }
     }
@@ -468,7 +468,9 @@ class WeeklyConsumptionBars extends StatelessWidget {
     final byDate = {for (final item in daily) item.date: item};
     final values = List<double?>.generate(7, (index) {
       final item = byDate[_key(monday.add(Duration(days: index)))];
-      if (item == null || item.consumedG < 0) return null;
+      if (item == null || item.consumedG < 0 || item.measurements == 0) {
+        return null;
+      }
       return item.consumedG;
     });
     final maxValue = values.whereType<double>().fold<double>(

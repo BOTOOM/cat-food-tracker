@@ -501,7 +501,12 @@ class ConsumptionChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final values = daily
-        .where((item) => item.consumedG >= 0 && item.consumedG.isFinite)
+        .where(
+          (item) =>
+              item.consumedG >= 0 &&
+              item.consumedG.isFinite &&
+              item.measurements > 0,
+        )
         .toList();
     if (values.length < 2) {
       return const Card(
