@@ -68,8 +68,6 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 			return result, fmt.Errorf("create database role: %w", err)
 		}
 		result.UserCreated = true
-	} else if _, err := conn.Exec(ctx, fmt.Sprintf(`ALTER ROLE %s WITH LOGIN`, userName)); err != nil {
-		return result, fmt.Errorf("enable database role login: %w", err)
 	}
 
 	var databaseExists bool
