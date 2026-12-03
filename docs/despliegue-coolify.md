@@ -69,7 +69,7 @@ Detalles importantes:
 - `HOST_POSTGRES` no debe ser `localhost` cuando PostgreSQL está fuera del contenedor de la API: dentro del contenedor, `localhost` es el propio contenedor.
 - Si PostgreSQL corre directamente en el VPS, usa la IP privada del VPS o la IP/host que ya usan tus otras aplicaciones contenedorizadas.
 - Si PostgreSQL es otro contenedor de Coolify/Docker, usa el nombre o host interno que usan las otras apps y asegúrate de que la red de Docker permita la conexión.
-- Si tu PostgreSQL sí tiene TLS configurado, cambia `sslmode=disable` por `sslmode=require`. Si es una conexión interna sin TLS de PostgreSQL, `disable` es habitual; el token de la app sigue protegido porque entra a la API por HTTPS.
+- Si tu PostgreSQL sí tiene TLS configurado con un certificado válido para ese host, cambia `sslmode=disable` por `sslmode=verify-full`. No uses `sslmode=require` porque cifra sin verificar la identidad del servidor. Si es una conexión interna sin TLS de PostgreSQL dentro de una red privada de Docker/VPS, `disable` es habitual; el token de la app sigue protegido porque entra a la API por HTTPS.
 
 ## 6. Configurar dominio HTTPS
 
