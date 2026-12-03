@@ -921,17 +921,35 @@ Future<bool> showHealthRecordSheet(
   return saved ?? false;
 }
 
+String defaultIncidentTitle(String type) {
+  switch (type) {
+    case 'vomit':
+      return 'Vómito';
+    case 'sleep':
+      return 'Cambio de lugar para dormir';
+    case 'symptom':
+      return 'Otro síntoma';
+    case 'food':
+      return 'Comida';
+    default:
+      return '';
+  }
+}
+
 Future<bool> showIncidentSheet(
   BuildContext context,
   ApiClient api,
   Cat cat, {
   Incident? incident,
+  String? initialType,
 }) async {
   final editing = incident != null;
-  final titleController = TextEditingController(text: incident?.title ?? '');
+  String type = incident?.type ?? initialType ?? 'vomit';
+  final titleController = TextEditingController(
+    text: incident?.title ?? defaultIncidentTitle(type),
+  );
   final notesController = TextEditingController(text: incident?.notes ?? '');
   DateTime occurredAt = incident?.occurredAt.toLocal() ?? DateTime.now();
-  String type = incident?.type ?? 'vomit';
   bool saving = false;
   final saved = await showModalBottomSheet<bool>(
     context: context,
@@ -952,6 +970,9 @@ Future<bool> showIncidentSheet(
             ),
             items: const [
               DropdownMenuItem(value: 'vomit', child: Text('Vómito')),
+              DropdownMenuItem(value: 'sleep', child: Text('Dormir')),
+              DropdownMenuItem(value: 'symptom', child: Text('Otro síntoma')),
+              DropdownMenuItem(value: 'food', child: Text('Comida')),
               DropdownMenuItem(value: 'health', child: Text('Salud')),
               DropdownMenuItem(value: 'appetite', child: Text('Apetito')),
               DropdownMenuItem(
@@ -960,7 +981,17 @@ Future<bool> showIncidentSheet(
               ),
               DropdownMenuItem(value: 'other', child: Text('Otro')),
             ],
-            onChanged: (value) => setSheetState(() => type = value ?? 'other'),
+            onChanged: (value) => setSheetState(() {
+              final previousDefault = defaultIncidentTitle(type);
+              type = value ?? 'other';
+              final nextDefault = defaultIncidentTitle(type);
+              if (!editing &&
+                  nextDefault.isNotEmpty &&
+                  (titleController.text.trim().isEmpty ||
+                      titleController.text == previousDefault)) {
+                titleController.text = nextDefault;
+              }
+            }),
           ),
           const SizedBox(height: 12),
           TextField(

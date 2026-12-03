@@ -97,6 +97,40 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
     }
   }
 
+  Future<void> _openQuickIncidentSheet() async {
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Registrar rápido',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _QuickIncidentOption(type: 'vomit', label: 'Vómito'),
+                _QuickIncidentOption(type: 'sleep', label: 'Dormir'),
+                _QuickIncidentOption(type: 'symptom', label: 'Otro síntoma'),
+                _QuickIncidentOption(type: 'food', label: 'Comida'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (type == null || !mounted) return;
+    await _run(
+      () =>
+          showIncidentSheet(context, widget.api, widget.cat, initialType: type),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -235,9 +269,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     _selectedDay = selected;
                     _focusedDay = focused;
                   }),
-                  onAdd: () => _run(
-                    () => showIncidentSheet(context, widget.api, widget.cat),
-                  ),
+                  onAdd: _openQuickIncidentSheet,
                   onEdit: (incident) => _run(
                     () => showIncidentSheet(
                       context,
@@ -1017,6 +1049,101 @@ class _HealthSection extends StatelessWidget {
   }
 }
 
+IconData incidentTypeIcon(String type) {
+  switch (type) {
+    case 'vomit':
+      return Icons.sick_outlined;
+    case 'sleep':
+      return Icons.bedtime_outlined;
+    case 'symptom':
+      return Icons.medical_information_outlined;
+    case 'food':
+      return Icons.restaurant_outlined;
+    case 'appetite':
+      return Icons.restaurant_menu_outlined;
+    case 'behavior':
+      return Icons.pets_outlined;
+    case 'health':
+      return Icons.favorite_outline;
+    default:
+      return Icons.event_note_outlined;
+  }
+}
+
+Color incidentTypeColor(String type) {
+  switch (type) {
+    case 'vomit':
+      return const Color(0xFFA5C86A);
+    case 'sleep':
+      return const Color(0xFF79B7D8);
+    case 'symptom':
+      return const Color(0xFFE58593);
+    case 'food':
+      return const Color(0xFFF0C977);
+    case 'health':
+      return PetColors.coral;
+    default:
+      return PetColors.mint;
+  }
+}
+
+class _QuickIncidentOption extends StatelessWidget {
+  final String type;
+  final String label;
+
+  const _QuickIncidentOption({required this.type, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.of(context).pop(type),
+      child: SizedBox(
+        width: 72,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 27,
+              backgroundColor: incidentTypeColor(type),
+              child: Icon(
+                incidentTypeIcon(type),
+                color: Colors.white,
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IncidentIcon extends StatelessWidget {
+  final String type;
+
+  const _IncidentIcon({required this.type});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: incidentTypeColor(type),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(incidentTypeIcon(type), color: Colors.white, size: 24),
+    );
+  }
+}
+
 class _IncidentsTab extends StatelessWidget {
   final List<Incident> incidents;
   final DateTime focusedDay;
@@ -1041,86 +1168,178 @@ class _IncidentsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selectedIncidents = incidents
-        .where(
-          (incident) => _sameDay(incident.occurredAt.toLocal(), selectedDay),
-        )
-        .toList();
+    final sorted = [...incidents]
+      ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        FilledButton.icon(
-          onPressed: onAdd,
-          icon: const Icon(Icons.add_alert),
-          label: const Text('Registrar novedad'),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          child: TableCalendar<Incident>(
-            firstDay: DateTime.now().subtract(const Duration(days: 365 * 5)),
-            lastDay: DateTime.now().add(const Duration(days: 365)),
-            focusedDay: focusedDay,
-            selectedDayPredicate: (day) => _sameDay(day, selectedDay),
-            onDaySelected: onDaySelected,
-            eventLoader: (day) => incidents
-                .where(
-                  (incident) => _sameDay(incident.occurredAt.toLocal(), day),
-                )
-                .toList(),
-            calendarStyle: const CalendarStyle(
-              markerDecoration: BoxDecoration(
-                color: Colors.orange,
-                shape: BoxShape.circle,
+        Container(
+          decoration: BoxDecoration(
+            color: PetColors.sand,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: Text(
+                  'Calendario',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               ),
-              todayDecoration: BoxDecoration(
-                color: Colors.teal,
-                shape: BoxShape.circle,
+              TableCalendar<Incident>(
+                firstDay: DateTime.now().subtract(
+                  const Duration(days: 365 * 5),
+                ),
+                lastDay: DateTime.now().add(const Duration(days: 365)),
+                focusedDay: focusedDay,
+                selectedDayPredicate: (day) => _sameDay(day, selectedDay),
+                onDaySelected: onDaySelected,
+                startingDayOfWeek: StartingDayOfWeek.monday,
+                rowHeight: 58,
+                eventLoader: (day) => incidents
+                    .where(
+                      (incident) =>
+                          _sameDay(incident.occurredAt.toLocal(), day),
+                    )
+                    .toList(),
+                calendarBuilders: CalendarBuilders<Incident>(
+                  markerBuilder: (context, day, events) {
+                    if (events.isEmpty) return null;
+                    final visible = events.take(2).toList();
+                    return Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 2,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (final incident in visible)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 1,
+                              ),
+                              child: Container(
+                                width: 17,
+                                height: 17,
+                                decoration: BoxDecoration(
+                                  color: incidentTypeColor(incident.type),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Icon(
+                                  incidentTypeIcon(incident.type),
+                                  color: Colors.white,
+                                  size: 11,
+                                ),
+                              ),
+                            ),
+                          if (events.length > 2)
+                            Text(
+                              '+${events.length - 2}',
+                              style: const TextStyle(fontSize: 9),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                calendarStyle: const CalendarStyle(
+                  markerSize: 0,
+                  todayDecoration: BoxDecoration(
+                    color: PetColors.mint,
+                    shape: BoxShape.circle,
+                  ),
+                  selectedDecoration: BoxDecoration(
+                    color: PetColors.coral,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                headerStyle: const HeaderStyle(
+                  formatButtonVisible: false,
+                  titleCentered: true,
+                ),
               ),
-            ),
-            headerStyle: const HeaderStyle(formatButtonVisible: false),
+            ],
           ),
         ),
         const SizedBox(height: 16),
-        Text(
-          'Novedades del ${formatDate(selectedDay)}',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        if (selectedIncidents.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('No hay novedades en esta fecha.'),
-            ),
-          )
-        else
-          ...selectedIncidents.map(
-            (incident) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.event_note_outlined),
-                title: Text(incident.title),
-                subtitle: Text(
-                  '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
-                ),
-                isThreeLine: incident.notes.isNotEmpty,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Editar',
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => onEdit(incident),
-                    ),
-                    IconButton(
-                      tooltip: 'Eliminar',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => onDelete(incident),
-                    ),
-                  ],
-                ),
+        Container(
+          decoration: BoxDecoration(
+            color: PetColors.sand,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              initiallyExpanded: true,
+              tilePadding: const EdgeInsets.symmetric(horizontal: 18),
+              childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+              title: Text(
+                'Histórico',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
+              children: [
+                if (sorted.isEmpty)
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Todavía no hay novedades.'),
+                    ),
+                  )
+                else
+                  for (final incident in sorted.take(30))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: ListTile(
+                          leading: _IncidentIcon(type: incident.type),
+                          title: Text(incident.title),
+                          subtitle: Text(
+                            '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
+                          ),
+                          isThreeLine: incident.notes.isNotEmpty,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Editar',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => onEdit(incident),
+                              ),
+                              IconButton(
+                                tooltip: 'Eliminar',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => onDelete(incident),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                Align(
+                  alignment: Alignment.center,
+                  child: OutlinedButton.icon(
+                    onPressed: onAdd,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Agregar'),
+                  ),
+                ),
+              ],
             ),
           ),
+        ),
       ],
     );
   }

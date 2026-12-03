@@ -8,8 +8,10 @@ final timeFormat = DateFormat('HH:mm');
 
 String formatDateTime(DateTime value) => dateTimeFormat.format(value.toLocal());
 String formatDate(DateTime value) => dateFormat.format(value.toLocal());
-String formatGrams(double value) => '${value.toStringAsFixed(value.truncateToDouble() == value ? 0 : 1)} g';
-String formatKgFromGrams(double value) => '${(value / 1000).toStringAsFixed(2)} kg';
+String formatGrams(double value) =>
+    '${value.toStringAsFixed(value.truncateToDouble() == value ? 0 : 1)} g';
+String formatKgFromGrams(double value) =>
+    '${(value / 1000).toStringAsFixed(2)} kg';
 
 String sexLabel(String sex) {
   switch (sex) {
@@ -47,6 +49,12 @@ String incidentTypeLabel(String type) {
       return 'Comportamiento';
     case 'appetite':
       return 'Apetito';
+    case 'sleep':
+      return 'Dormir';
+    case 'symptom':
+      return 'Otro síntoma';
+    case 'food':
+      return 'Comida';
     default:
       return 'Otro';
   }
