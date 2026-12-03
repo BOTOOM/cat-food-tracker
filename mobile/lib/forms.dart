@@ -740,7 +740,9 @@ Future<bool> showHealthRecordSheet(
     text: record?.frequency ?? '',
   );
   final notesController = TextEditingController(text: record?.notes ?? '');
-  DateTime occurredOn = record?.occurredOn ?? DateTime.now();
+  final now = DateTime.now();
+  DateTime occurredOn =
+      record?.occurredOn ?? DateTime(now.year, now.month, now.day);
   DateTime? nextDueOn = record?.nextDueOn;
   bool saving = false;
   final saved = await showModalBottomSheet<bool>(
