@@ -267,14 +267,6 @@ class CatCard extends StatefulWidget {
 }
 
 class _CatCardState extends State<CatCard> {
-  late Future<_HomeCatData> _dataFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _dataFuture = _loadHomeCatData(widget.api, widget.cat.id);
-  }
-
   String _dateKey(DateTime value) {
     final local = value.toLocal();
     return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
@@ -299,6 +291,7 @@ class _CatCardState extends State<CatCard> {
   @override
   Widget build(BuildContext context) {
     final cat = widget.cat;
+    final dataFuture = _loadHomeCatData(widget.api, cat.id);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -338,7 +331,7 @@ class _CatCardState extends State<CatCard> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: FutureBuilder<_HomeCatData>(
-                          future: _dataFuture,
+                          future: dataFuture,
                           builder: (context, snapshot) {
                             final data = snapshot.data;
                             final latestWeight =
@@ -410,7 +403,7 @@ class _CatCardState extends State<CatCard> {
                   ),
                   const SizedBox(height: 12),
                   FutureBuilder<_HomeCatData>(
-                    future: _dataFuture,
+                    future: dataFuture,
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) {
                         return const SizedBox(

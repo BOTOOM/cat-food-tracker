@@ -1195,6 +1195,7 @@ class _IncidentsTab extends StatelessWidget {
                 ),
                 lastDay: DateTime.now().add(const Duration(days: 365)),
                 focusedDay: focusedDay,
+                locale: 'es',
                 selectedDayPredicate: (day) => _sameDay(day, selectedDay),
                 onDaySelected: onDaySelected,
                 startingDayOfWeek: StartingDayOfWeek.monday,
