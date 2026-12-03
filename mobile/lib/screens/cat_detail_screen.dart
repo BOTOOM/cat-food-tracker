@@ -1294,7 +1294,7 @@ class _IncidentsTab extends StatelessWidget {
                     ),
                   )
                 else
-                  for (final incident in sorted.take(30))
+                  for (final incident in sorted)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Container(
