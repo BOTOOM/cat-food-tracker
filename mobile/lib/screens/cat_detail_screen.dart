@@ -500,36 +500,46 @@ class ConsumptionChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final values = daily
-        .where(
-          (item) =>
-              item.consumedG >= 0 &&
-              item.consumedG.isFinite &&
-              item.measurements > 0,
-        )
-        .toList();
-    if (values.length < 2) {
-      return const Card(
-        child: SizedBox(
-          height: 160,
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'La gráfica aparecerá cuando haya suficientes pesajes.',
-              ),
-            ),
-          ),
-        ),
-      );
+    if (daily.isEmpty) {
+      return const _ConsumptionChartEmpty();
+    }
+    final byDate = {for (final item in daily) item.date: item};
+    final first = DateTime.tryParse(daily.first.date);
+    final last = DateTime.tryParse(daily.last.date);
+    if (first == null || last == null || last.isBefore(first)) {
+      return const _ConsumptionChartEmpty();
+    }
+    final rows = <DailyConsumption?>[];
+    for (
+      var day = first;
+      !day.isAfter(last);
+      day = day.add(const Duration(days: 1))
+    ) {
+      final key =
+          '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+      rows.add(byDate[key]);
+    }
+    bool valid(DailyConsumption? item) =>
+        item != null &&
+        item.consumedG >= 0 &&
+        item.consumedG.isFinite &&
+        item.measurements > 0;
+    final validCount = rows.where(valid).length;
+    if (validCount < 2) {
+      return const _ConsumptionChartEmpty();
     }
     final spots = [
-      for (var i = 0; i < values.length; i++)
-        FlSpot(i.toDouble(), values[i].consumedG),
+      for (var i = 0; i < rows.length; i++)
+        valid(rows[i])
+            ? FlSpot(i.toDouble(), rows[i]!.consumedG)
+            : FlSpot.nullSpot,
     ];
-    final maxValue = values.map((item) => item.consumedG).reduce(math.max);
+    final maxValue = rows
+        .where(valid)
+        .map((item) => item!.consumedG)
+        .reduce(math.max);
     final maxY = math.max(1.0, maxValue * 1.2);
-    final bottomInterval = values.length > 14 ? 2.0 : 1.0;
+    final bottomInterval = rows.length > 14 ? 2.0 : 1.0;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 20, 16, 12),
@@ -554,16 +564,12 @@ class ConsumptionChart extends StatelessWidget {
                     interval: bottomInterval,
                     getTitlesWidget: (value, meta) {
                       final index = value.toInt();
-                      if (index < 0 ||
-                          index >= values.length ||
-                          index % 2 != 0) {
+                      if (index < 0 || index >= rows.length || index % 2 != 0) {
                         return const SizedBox.shrink();
                       }
-                      final parts = values[index].date.split('-');
+                      final date = first.add(Duration(days: index));
                       return Text(
-                        parts.length == 3
-                            ? '${parts[2]}/${parts[1]}'
-                            : values[index].date,
+                        '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}',
                         style: const TextStyle(fontSize: 10),
                       );
                     },
@@ -594,6 +600,27 @@ class ConsumptionChart extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConsumptionChartEmpty extends StatelessWidget {
+  const _ConsumptionChartEmpty();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: SizedBox(
+        height: 160,
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'La gráfica aparecerá cuando haya suficientes pesajes.',
             ),
           ),
         ),
