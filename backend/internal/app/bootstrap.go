@@ -67,6 +67,9 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 		return DatabaseBootstrapResult{}, fmt.Errorf("connect admin database: %w", err)
 	}
 	defer conn.Close(ctx)
+	if err := useCatalogOnlySearchPath(ctx, conn); err != nil {
+		return DatabaseBootstrapResult{}, fmt.Errorf("secure admin search path: %w", err)
+	}
 
 	userName := quoteIdentifier(target.user)
 	databaseName := quoteIdentifier(target.database)
@@ -116,6 +119,9 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 		return result, fmt.Errorf("connect target database as admin: %w", err)
 	}
 	defer targetConn.Close(ctx)
+	if err := useCatalogOnlySearchPath(ctx, targetConn); err != nil {
+		return result, fmt.Errorf("secure target admin search path: %w", err)
+	}
 	var schemaExists bool
 	if err := targetConn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'public')`).Scan(&schemaExists); err != nil {
 		return result, fmt.Errorf("check public schema: %w", err)
@@ -139,12 +145,20 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 	return result, nil
 }
 
+func useCatalogOnlySearchPath(ctx context.Context, conn *pgx.Conn) error {
+	_, err := conn.Exec(ctx, `SET search_path = pg_catalog`)
+	return err
+}
+
 func applicationDatabaseReady(ctx context.Context, databaseURL string) bool {
 	conn, err := pgx.Connect(ctx, databaseURL)
 	if err != nil {
 		return false
 	}
 	defer conn.Close(ctx)
+	if err := useCatalogOnlySearchPath(ctx, conn); err != nil {
+		return false
+	}
 	var hasSchemaUsage, hasSchemaCreate bool
 	if err := conn.QueryRow(ctx, `SELECT
 		COALESCE(has_schema_privilege(current_user, 'public', 'USAGE'), false),
