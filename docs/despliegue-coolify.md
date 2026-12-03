@@ -71,6 +71,15 @@ Como son hexadecimales, no necesitan codificación especial dentro de la URL.
 
 No necesitas archivo YAML: Coolify construirá la imagen con `/backend/Dockerfile` en cada despliegue.
 
+### Nota para Coolify v4.7.x
+
+En la pantalla nueva pueden aparecer **Base directory** y **Dockerfile location** juntos. Para este repo deben quedar así:
+
+- **Base directory:** `/backend`
+- **Dockerfile location:** `/Dockerfile`
+
+Aunque `/` + `/backend/Dockerfile` resuelva visualmente al mismo archivo, esa combinación usa un contexto de build incorrecto: el Dockerfile espera que `go.mod` esté en la raíz del contexto. Puede producir fallos de build o un contenedor `Exited`.
+
 ## 4. Configura variables de entorno
 
 Abre **Environment Variables** de la nueva aplicación y crea estas variables como variables de runtime/disponibles en el contenedor:
@@ -98,7 +107,19 @@ Reemplaza:
 
 Por seguridad, cuando el primer despliegue funcione puedes borrar `DATABASE_ADMIN_URL` de Coolify y redeployar. La base y el usuario ya quedarán creados. Si prefieres no poner credenciales administrativas en Coolify, usa la opción manual de la sección 8.
 
-## 5. Configura el dominio HTTPS
+
+No configures `API_BIND_IP` ni `API_PORT` en el recurso Dockerfile de Coolify. Esas variables solo ajustan el puerto publicado cuando usas `docker compose` localmente. En Coolify el proxy usa el **Exposed port** `8080`, y el backend ya escucha en `8080` por defecto. Si Coolify las autodetectó desde `.env.example`, bórralas. Tampoco necesitas `PORT`, salvo que deliberadamente cambies el puerto interno y actualices también la configuración del dominio.
+
+## 5. Revisión rápida antes del primer deploy
+
+- **Authentication:** puede quedar en `None`; la API ya exige `API_TOKEN` en `/api/*`.
+- **Internal access / Docker network:** debe ser la misma red donde está PostgreSQL, normalmente `coolify`.
+- **Exposed ports:** `8080`.
+- **Pre-deployment/Post-deployment commands:** vacíos; las migraciones ya corren dentro del arranque de la API.
+- **Custom Docker options:** vacíos.
+- **Healthcheck:** el Dockerfile ya define `/health`; si Coolify ofrece una ruta manual, usa `/health`.
+
+## 6. Configura el dominio HTTPS
 
 1. En la aplicación de Coolify abre **Domains**.
 2. Agrega:
@@ -110,7 +131,7 @@ Por seguridad, cuando el primer despliegue funcione puedes borrar `DATABASE_ADMI
 
 Como ya te encargas del DNS, lo importante es que el subdominio resuelva a la IP pública del VPS antes de emitir el certificado.
 
-## 6. Despliega por primera vez
+## 7. Despliega por primera vez
 
 1. Selecciona **Deploy**.
 2. Abre los logs del despliegue.
@@ -189,7 +210,7 @@ TIMEZONE=America/Bogota
 
 No configures `DATABASE_ADMIN_URL` en esta opción.
 
-## 9. Activar despliegue automático al hacer push
+## 10. Activar despliegue automático al hacer push
 
 Si conectaste el repo con la integración de GitHub de Coolify:
 
@@ -206,7 +227,7 @@ Si conectaste el repo por URL pública o deploy key, Coolify puede no configurar
 4. En GitHub abre **Settings → Webhooks → Add webhook**.
 5. Pega la URL de Coolify, usa el mismo secreto, formato JSON y evento `push`.
 
-## 10. Flujo después del merge a `main`
+## 11. Flujo después del merge a `main`
 
 Cuando mergees el PR:
 
@@ -225,7 +246,7 @@ curl -H "Authorization: Bearer TOKEN_LARGO_GENERADO"   https://gatos-api.tudomin
 
 No necesitas ejecutar migraciones manualmente ni entrar al contenedor.
 
-## 11. Cómo se agregan migraciones futuras
+## 12. Cómo se agregan migraciones futuras
 
 Para cualquier cambio futuro de base de datos:
 
