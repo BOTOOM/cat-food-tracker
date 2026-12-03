@@ -2,10 +2,15 @@ package app
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/pbkdf2"
 )
 
 type DatabaseBootstrapResult struct {
@@ -64,7 +69,11 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 		if target.password == "" {
 			return result, fmt.Errorf("DATABASE_URL must include a password when bootstrap creates the user")
 		}
-		if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE ROLE %s LOGIN PASSWORD %s`, userName, quoteLiteral(target.password))); err != nil {
+		verifier, err := scramSHA256Verifier(target.password)
+		if err != nil {
+			return result, fmt.Errorf("derive database password verifier: %w", err)
+		}
+		if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE ROLE %s LOGIN PASSWORD %s`, userName, quoteLiteral(verifier))); err != nil {
 			return result, fmt.Errorf("create database role: %w", err)
 		}
 		result.UserCreated = true
@@ -84,6 +93,34 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 		return result, fmt.Errorf("grant database privileges: %w", err)
 	}
 	return result, nil
+}
+
+func scramSHA256Verifier(password string) (string, error) {
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
+	return scramSHA256VerifierWithSalt(password, salt, 4096), nil
+}
+
+func scramSHA256VerifierWithSalt(password string, salt []byte, iterations int) string {
+	saltedPassword := pbkdf2.Key([]byte(password), salt, iterations, 32, sha256.New)
+	clientKey := hmacSHA256(saltedPassword, []byte("Client Key"))
+	storedKey := sha256.Sum256(clientKey)
+	serverKey := hmacSHA256(saltedPassword, []byte("Server Key"))
+	return fmt.Sprintf(
+		"SCRAM-SHA-256$%d:%s$%s:%s",
+		iterations,
+		base64.StdEncoding.EncodeToString(salt),
+		base64.StdEncoding.EncodeToString(storedKey[:]),
+		base64.StdEncoding.EncodeToString(serverKey),
+	)
+}
+
+func hmacSHA256(key, message []byte) []byte {
+	hash := hmac.New(sha256.New, key)
+	_, _ = hash.Write(message)
+	return hash.Sum(nil)
 }
 
 func quoteIdentifier(value string) string {
