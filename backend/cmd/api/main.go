@@ -27,6 +27,16 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	if adminURL := os.Getenv("DATABASE_ADMIN_URL"); adminURL != "" {
+		bootstrap, err := app.BootstrapDatabase(ctx, adminURL, databaseURL)
+		if err != nil {
+			log.Fatalf("bootstrap database: %v", err)
+		}
+		if bootstrap.UserCreated || bootstrap.DatabaseCreated {
+			log.Printf("database bootstrap complete: user_created=%t database_created=%t", bootstrap.UserCreated, bootstrap.DatabaseCreated)
+		}
+	}
+
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
