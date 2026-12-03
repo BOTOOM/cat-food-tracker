@@ -172,3 +172,26 @@ func TestFirstFoodKeepsPartiallyMissedScheduledPortion(t *testing.T) {
 		t.Fatalf("expected partial dispensing at %v, got %v", want, found)
 	}
 }
+
+func TestFirstFoodCountsSimultaneousSchedulesOnce(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+	schedules := []FeedingSchedule{
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10},
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10},
+	}
+	missed := PortionEvent{
+		OccurredAt:     time.Date(2026, 12, 1, 8, 0, 0, 0, location),
+		Portions:       -1,
+		PortionWeightG: 10,
+		Source:         "missed",
+	}
+
+	found := firstPortionEventTime(schedules, []PortionEvent{missed}, start, end, location)
+
+	want := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	if found == nil || !found.Equal(want) {
+		t.Fatalf("expected remaining simultaneous food at %v, got %v", want, found)
+	}
+}

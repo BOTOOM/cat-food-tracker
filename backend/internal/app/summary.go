@@ -370,6 +370,7 @@ func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEv
 		}
 	}
 	forEachLocalDate(start, end, location, func(year int, month time.Month, day int) {
+		scheduledGramsByMinute := make(map[time.Time]float64)
 		for _, schedule := range schedules {
 			if schedule.Portions <= 0 || schedule.PortionWeightG <= 0 {
 				continue
@@ -381,8 +382,12 @@ func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEv
 			parsed, _ := time.Parse("15:04", normalized)
 			eventAt := time.Date(year, month, day, parsed.Hour(), parsed.Minute(), 0, 0, location)
 			eventYear, eventMonth, eventDay := eventAt.Date()
-			scheduledGrams := float64(schedule.Portions) * schedule.PortionWeightG
-			if eventYear == year && eventMonth == month && eventDay == day && scheduledGrams > missedGramsAt(manualEvents, eventAt) {
+			if eventYear == year && eventMonth == month && eventDay == day {
+				scheduledGramsByMinute[eventAt] += float64(schedule.Portions) * schedule.PortionWeightG
+			}
+		}
+		for eventAt, scheduledGrams := range scheduledGramsByMinute {
+			if scheduledGrams > missedGramsAt(manualEvents, eventAt) {
 				consider(eventAt)
 			}
 		}
