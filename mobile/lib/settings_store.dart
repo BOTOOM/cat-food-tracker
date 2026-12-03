@@ -8,13 +8,15 @@ class AppSettings {
 }
 
 class SettingsStore {
+  static const defaultBaseUrl = String.fromEnvironment('DEFAULT_API_BASE_URL');
+  static const defaultApiToken = String.fromEnvironment('DEFAULT_API_TOKEN');
   static const baseUrlKey = 'api_base_url';
   static const tokenKey = 'api_token';
   Future<AppSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
     return AppSettings(
-      baseUrl: prefs.getString(baseUrlKey) ?? '',
-      token: prefs.getString(tokenKey) ?? '',
+      baseUrl: prefs.getString(baseUrlKey) ?? defaultBaseUrl,
+      token: prefs.getString(tokenKey) ?? defaultApiToken,
     );
   }
 
