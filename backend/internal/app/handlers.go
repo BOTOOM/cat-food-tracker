@@ -331,8 +331,8 @@ func (s *Server) handleCreatePortionEvent(w http.ResponseWriter, r *http.Request
 	if input.Source == "" {
 		input.Source = "manual"
 	}
-	if input.Portions <= 0 || input.PortionWeightG <= 0 {
-		writeError(w, http.StatusBadRequest, "portions and portion_weight_g must be greater than zero")
+	if input.Portions == 0 || input.PortionWeightG <= 0 {
+		writeError(w, http.StatusBadRequest, "portions must be non-zero and portion_weight_g must be greater than zero")
 		return
 	}
 	event, err := scanPortionEvent(s.db.QueryRow(r.Context(), `
@@ -345,6 +345,46 @@ func (s *Server) handleCreatePortionEvent(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusCreated, event)
+}
+
+func (s *Server) handleUpdatePortionEvent(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid portion event id")
+		return
+	}
+	var input PortionEventInput
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if input.OccurredAt.IsZero() {
+		input.OccurredAt = time.Now()
+	}
+	if input.PortionWeightG == 0 {
+		input.PortionWeightG = 10
+	}
+	if input.Source == "" {
+		input.Source = "manual"
+	}
+	if input.Portions == 0 || input.PortionWeightG <= 0 {
+		writeError(w, http.StatusBadRequest, "portions must be non-zero and portion_weight_g must be greater than zero")
+		return
+	}
+	event, err := scanPortionEvent(s.db.QueryRow(r.Context(), `
+		UPDATE portion_events SET occurred_at = $2, portions = $3, portion_weight_g = $4, source = $5, notes = $6
+		WHERE id = $1
+		RETURNING id, cat_id, occurred_at, portions, portion_weight_g, source, notes, created_at
+	`, id, input.OccurredAt, input.Portions, input.PortionWeightG, input.Source, input.Notes))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "portion event not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, event)
 }
 
 func (s *Server) handleDeletePortionEvent(w http.ResponseWriter, r *http.Request) {
@@ -434,6 +474,53 @@ func (input BowlMeasurementInput) OccurredAtInvalid() bool {
 	return !input.MeasuredAt.IsZero() && input.MeasuredAt.After(time.Now().Add(24*time.Hour))
 }
 
+func (s *Server) handleUpdateBowlMeasurement(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid bowl measurement id")
+		return
+	}
+	var input BowlMeasurementInput
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if input.OccurredAtInvalid() {
+		writeError(w, http.StatusBadRequest, "measured_at is invalid")
+		return
+	}
+	if input.MeasuredAt.IsZero() {
+		input.MeasuredAt = time.Now()
+	}
+	if input.TotalWeightG < 0 {
+		writeError(w, http.StatusBadRequest, "total_weight_g must be zero or greater")
+		return
+	}
+	var bowlWeight float64
+	if err := s.db.QueryRow(r.Context(), `SELECT empty_bowl_weight_g FROM bowl_measurements WHERE id = $1`, id).Scan(&bowlWeight); errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "bowl measurement not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if input.TotalWeightG < bowlWeight {
+		writeError(w, http.StatusBadRequest, "total_weight_g cannot be less than the empty bowl weight")
+		return
+	}
+	foodWeight := input.TotalWeightG - bowlWeight
+	measurement, err := scanBowlMeasurement(s.db.QueryRow(r.Context(), `
+		UPDATE bowl_measurements SET measured_at = $2, total_weight_g = $3, empty_bowl_weight_g = $4, food_weight_g = $5, notes = $6
+		WHERE id = $1
+		RETURNING id, cat_id, measured_at, total_weight_g, empty_bowl_weight_g, food_weight_g, notes, created_at
+	`, id, input.MeasuredAt, input.TotalWeightG, bowlWeight, foodWeight, input.Notes))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, measurement)
+}
+
 func (s *Server) handleDeleteBowlMeasurement(w http.ResponseWriter, r *http.Request) {
 	s.deleteByID(w, r, "bowl_measurements", "bowl measurement not found")
 }
@@ -498,6 +585,40 @@ func (s *Server) handleCreateCatWeight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, weight)
+}
+
+func (s *Server) handleUpdateCatWeight(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid cat weight id")
+		return
+	}
+	var input CatWeightInput
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if input.MeasuredAt.IsZero() {
+		input.MeasuredAt = time.Now()
+	}
+	if input.WeightG <= 0 {
+		writeError(w, http.StatusBadRequest, "weight_g must be greater than zero")
+		return
+	}
+	weight, err := scanCatWeight(s.db.QueryRow(r.Context(), `
+		UPDATE cat_weights SET measured_at = $2, weight_g = $3, notes = $4
+		WHERE id = $1
+		RETURNING id, cat_id, measured_at, weight_g, notes, created_at
+	`, id, input.MeasuredAt, input.WeightG, input.Notes))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "cat weight not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, weight)
 }
 
 func (s *Server) handleDeleteCatWeight(w http.ResponseWriter, r *http.Request) {
@@ -569,6 +690,43 @@ func (s *Server) handleCreateIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, incident)
+}
+
+func (s *Server) handleUpdateIncident(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid incident id")
+		return
+	}
+	var input IncidentInput
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if input.OccurredAt.IsZero() {
+		input.OccurredAt = time.Now()
+	}
+	if input.Type == "" {
+		input.Type = "other"
+	}
+	if input.Title == "" {
+		writeError(w, http.StatusBadRequest, "title is required")
+		return
+	}
+	incident, err := scanIncident(s.db.QueryRow(r.Context(), `
+		UPDATE incidents SET occurred_at = $2, type = $3, title = $4, notes = $5
+		WHERE id = $1
+		RETURNING id, cat_id, occurred_at, type, title, notes, created_at
+	`, id, input.OccurredAt, input.Type, input.Title, input.Notes))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "incident not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, incident)
 }
 
 func (s *Server) handleDeleteIncident(w http.ResponseWriter, r *http.Request) {

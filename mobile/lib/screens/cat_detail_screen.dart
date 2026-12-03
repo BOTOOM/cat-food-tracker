@@ -157,6 +157,14 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     () =>
                         showPortionEventSheet(context, widget.api, widget.cat),
                   ),
+                  onEditMeasurement: (measurement) => _run(
+                    () => showBowlMeasurementSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      measurement: measurement,
+                    ),
+                  ),
                   onDeleteMeasurement: (measurement) => _confirmDelete(
                     'el pesaje del ${formatDateTime(measurement.measuredAt)}',
                     () => widget.api.deleteBowlMeasurement(measurement.id),
@@ -167,9 +175,25 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                   onAdd: () => _run(
                     () => showScheduleSheet(context, widget.api, widget.cat),
                   ),
+                  onEdit: (schedule) => _run(
+                    () => showScheduleSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      schedule: schedule,
+                    ),
+                  ),
                   onDelete: (schedule) => _confirmDelete(
                     'el horario de las ${schedule.timeOfDay}',
                     () => widget.api.deleteFeedingSchedule(schedule.id),
+                  ),
+                  onEditPortionEvent: (event) => _run(
+                    () => showPortionEventSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      event: event,
+                    ),
                   ),
                   onDeletePortionEvent: (event) => _confirmDelete(
                     'el registro extra del ${formatDateTime(event.occurredAt)}',
@@ -180,6 +204,14 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                   data: data,
                   onAdd: () => _run(
                     () => showCatWeightSheet(context, widget.api, widget.cat),
+                  ),
+                  onEdit: (weight) => _run(
+                    () => showCatWeightSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      weight: weight,
+                    ),
                   ),
                   onDelete: (weight) => _confirmDelete(
                     'el peso del ${formatDateTime(weight.measuredAt)}',
@@ -196,6 +228,14 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                   }),
                   onAdd: () => _run(
                     () => showIncidentSheet(context, widget.api, widget.cat),
+                  ),
+                  onEdit: (incident) => _run(
+                    () => showIncidentSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      incident: incident,
+                    ),
                   ),
                   onDelete: (incident) => _confirmDelete(
                     'la novedad "${incident.title}"',
@@ -234,6 +274,7 @@ class _FoodTab extends StatelessWidget {
   final _DetailData data;
   final VoidCallback onMeasure;
   final VoidCallback onPortionEvent;
+  final void Function(BowlMeasurement measurement) onEditMeasurement;
   final void Function(BowlMeasurement measurement) onDeleteMeasurement;
 
   const _FoodTab({
@@ -241,6 +282,7 @@ class _FoodTab extends StatelessWidget {
     required this.data,
     required this.onMeasure,
     required this.onPortionEvent,
+    required this.onEditMeasurement,
     required this.onDeleteMeasurement,
   });
 
@@ -362,10 +404,20 @@ class _FoodTab extends StatelessWidget {
                 subtitle: Text(
                   '${formatDateTime(measurement.measuredAt)}${measurement.notes.isEmpty ? '' : '\n${measurement.notes}'}',
                 ),
-                trailing: IconButton(
-                  tooltip: 'Eliminar',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => onDeleteMeasurement(measurement),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Editar',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => onEditMeasurement(measurement),
+                    ),
+                    IconButton(
+                      tooltip: 'Eliminar',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => onDeleteMeasurement(measurement),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -478,16 +530,44 @@ class ConsumptionChart extends StatelessWidget {
   }
 }
 
+String portionSourceLabel(String source) {
+  switch (source) {
+    case 'manual':
+      return 'porción manual';
+    case 'refill':
+      return 'relleno del plato';
+    case 'adjustment':
+      return 'ajuste';
+    case 'missed':
+      return 'no salió comida';
+    default:
+      return source;
+  }
+}
+
+String portionEventTitle(PortionEvent event) {
+  final portions = event.portions.abs();
+  final portionLabel = portions == 1 ? 'porción' : 'porciones';
+  if (event.source == 'missed') {
+    return 'No salieron $portions $portionLabel · se esperaban ${formatGrams(portions * event.portionWeightG)}';
+  }
+  return '$portions $portionLabel · ${formatGrams(portions * event.portionWeightG)}';
+}
+
 class _SchedulesTab extends StatelessWidget {
   final _DetailData data;
   final VoidCallback onAdd;
+  final void Function(FeedingSchedule schedule) onEdit;
   final void Function(FeedingSchedule schedule) onDelete;
+  final void Function(PortionEvent event) onEditPortionEvent;
   final void Function(PortionEvent event) onDeletePortionEvent;
 
   const _SchedulesTab({
     required this.data,
     required this.onAdd,
+    required this.onEdit,
     required this.onDelete,
+    required this.onEditPortionEvent,
     required this.onDeletePortionEvent,
   });
 
@@ -527,10 +607,20 @@ class _SchedulesTab extends StatelessWidget {
                 subtitle: Text(
                   '${formatGrams(schedule.portionWeightG)} por porción · total ${formatGrams(schedule.portions * schedule.portionWeightG)}',
                 ),
-                trailing: IconButton(
-                  tooltip: 'Eliminar',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => onDelete(schedule),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Editar',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => onEdit(schedule),
+                    ),
+                    IconButton(
+                      tooltip: 'Eliminar',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => onDelete(schedule),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -552,17 +642,30 @@ class _SchedulesTab extends StatelessWidget {
           ...data.portionEvents.map(
             (event) => Card(
               child: ListTile(
-                leading: const Icon(Icons.add_circle_outline),
-                title: Text(
-                  '${event.portions} ${event.portions == 1 ? 'porción' : 'porciones'} · ${formatGrams(event.portions * event.portionWeightG)}',
+                leading: Icon(
+                  event.source == 'missed'
+                      ? Icons.remove_circle_outline
+                      : Icons.add_circle_outline,
+                  color: event.source == 'missed' ? Colors.orange : null,
                 ),
+                title: Text(portionEventTitle(event)),
                 subtitle: Text(
-                  '${formatDateTime(event.occurredAt)} · ${event.source}${event.notes.isEmpty ? '' : '\n${event.notes}'}',
+                  '${formatDateTime(event.occurredAt)} · ${portionSourceLabel(event.source)}${event.notes.isEmpty ? '' : '\n${event.notes}'}',
                 ),
-                trailing: IconButton(
-                  tooltip: 'Eliminar',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => onDeletePortionEvent(event),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Editar',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => onEditPortionEvent(event),
+                    ),
+                    IconButton(
+                      tooltip: 'Eliminar',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => onDeletePortionEvent(event),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -575,11 +678,13 @@ class _SchedulesTab extends StatelessWidget {
 class _WeightsTab extends StatelessWidget {
   final _DetailData data;
   final VoidCallback onAdd;
+  final void Function(CatWeight weight) onEdit;
   final void Function(CatWeight weight) onDelete;
 
   const _WeightsTab({
     required this.data,
     required this.onAdd,
+    required this.onEdit,
     required this.onDelete,
   });
 
@@ -694,10 +799,20 @@ class _WeightsTab extends StatelessWidget {
               subtitle: Text(
                 '${formatDateTime(weight.measuredAt)}${weight.notes.isEmpty ? '' : '\n${weight.notes}'}',
               ),
-              trailing: IconButton(
-                tooltip: 'Eliminar',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => onDelete(weight),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Editar',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => onEdit(weight),
+                  ),
+                  IconButton(
+                    tooltip: 'Eliminar',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => onDelete(weight),
+                  ),
+                ],
               ),
             ),
           ),
@@ -713,6 +828,7 @@ class _IncidentsTab extends StatelessWidget {
   final DateTime selectedDay;
   final void Function(DateTime selected, DateTime focused) onDaySelected;
   final VoidCallback onAdd;
+  final void Function(Incident incident) onEdit;
   final void Function(Incident incident) onDelete;
 
   const _IncidentsTab({
@@ -721,6 +837,7 @@ class _IncidentsTab extends StatelessWidget {
     required this.selectedDay,
     required this.onDaySelected,
     required this.onAdd,
+    required this.onEdit,
     required this.onDelete,
   });
 
@@ -791,10 +908,20 @@ class _IncidentsTab extends StatelessWidget {
                   '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
                 ),
                 isThreeLine: incident.notes.isNotEmpty,
-                trailing: IconButton(
-                  tooltip: 'Eliminar',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => onDelete(incident),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Editar',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => onEdit(incident),
+                    ),
+                    IconButton(
+                      tooltip: 'Eliminar',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => onDelete(incident),
+                    ),
+                  ],
                 ),
               ),
             ),

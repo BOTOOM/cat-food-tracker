@@ -41,18 +41,22 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("GET /api/cats/{id}/portion-events", s.handleListPortionEvents)
 	mux.HandleFunc("POST /api/cats/{id}/portion-events", s.handleCreatePortionEvent)
+	mux.HandleFunc("PUT /api/portion-events/{id}", s.handleUpdatePortionEvent)
 	mux.HandleFunc("DELETE /api/portion-events/{id}", s.handleDeletePortionEvent)
 
 	mux.HandleFunc("GET /api/cats/{id}/bowl-measurements", s.handleListBowlMeasurements)
 	mux.HandleFunc("POST /api/cats/{id}/bowl-measurements", s.handleCreateBowlMeasurement)
+	mux.HandleFunc("PUT /api/bowl-measurements/{id}", s.handleUpdateBowlMeasurement)
 	mux.HandleFunc("DELETE /api/bowl-measurements/{id}", s.handleDeleteBowlMeasurement)
 
 	mux.HandleFunc("GET /api/cats/{id}/cat-weights", s.handleListCatWeights)
 	mux.HandleFunc("POST /api/cats/{id}/cat-weights", s.handleCreateCatWeight)
+	mux.HandleFunc("PUT /api/cat-weights/{id}", s.handleUpdateCatWeight)
 	mux.HandleFunc("DELETE /api/cat-weights/{id}", s.handleDeleteCatWeight)
 
 	mux.HandleFunc("GET /api/incidents", s.handleListIncidents)
 	mux.HandleFunc("POST /api/incidents", s.handleCreateIncident)
+	mux.HandleFunc("PUT /api/incidents/{id}", s.handleUpdateIncident)
 	mux.HandleFunc("DELETE /api/incidents/{id}", s.handleDeleteIncident)
 
 	mux.HandleFunc("GET /api/cats/{id}/summary", s.handleCatSummary)
