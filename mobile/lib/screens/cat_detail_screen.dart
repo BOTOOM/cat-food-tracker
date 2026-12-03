@@ -101,31 +101,34 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
     final type = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Registrar rápido',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 20,
-              runSpacing: 16,
-              children: [
-                _QuickIncidentOption(type: 'vomit', label: 'Vómito'),
-                _QuickIncidentOption(
-                  type: 'behavior',
-                  label: 'Cambio de comportamiento',
-                ),
-                _QuickIncidentOption(type: 'symptom', label: 'Otro síntoma'),
-                _QuickIncidentOption(type: 'bathroom', label: 'Baño'),
-              ],
-            ),
-          ],
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Registrar rápido',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 20,
+                runSpacing: 16,
+                children: [
+                  _QuickIncidentOption(type: 'vomit', label: 'Vómito'),
+                  _QuickIncidentOption(
+                    type: 'behavior',
+                    label: 'Cambio de comportamiento',
+                  ),
+                  _QuickIncidentOption(type: 'symptom', label: 'Otro síntoma'),
+                  _QuickIncidentOption(type: 'bathroom', label: 'Baño'),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
