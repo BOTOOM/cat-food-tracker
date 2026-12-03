@@ -51,7 +51,11 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 	if err != nil {
 		return DatabaseBootstrapResult{}, err
 	}
-	conn, err := pgx.Connect(ctx, adminURL)
+	adminConfig, err := pgx.ParseConfig(adminURL)
+	if err != nil {
+		return DatabaseBootstrapResult{}, fmt.Errorf("parse DATABASE_ADMIN_URL: %w", err)
+	}
+	conn, err := pgx.ConnectConfig(ctx, adminConfig)
 	if err != nil {
 		return DatabaseBootstrapResult{}, fmt.Errorf("connect admin database: %w", err)
 	}
@@ -91,6 +95,20 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 	}
 	if _, err := conn.Exec(ctx, fmt.Sprintf(`GRANT ALL PRIVILEGES ON DATABASE %s TO %s`, databaseName, userName)); err != nil {
 		return result, fmt.Errorf("grant database privileges: %w", err)
+	}
+
+	targetAdminConfig := adminConfig.Copy()
+	targetAdminConfig.Database = target.database
+	targetConn, err := pgx.ConnectConfig(ctx, targetAdminConfig)
+	if err != nil {
+		return result, fmt.Errorf("connect target database as admin: %w", err)
+	}
+	defer targetConn.Close(ctx)
+	if _, err := targetConn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS public`); err != nil {
+		return result, fmt.Errorf("ensure public schema: %w", err)
+	}
+	if _, err := targetConn.Exec(ctx, fmt.Sprintf(`GRANT ALL ON SCHEMA public TO %s`, userName)); err != nil {
+		return result, fmt.Errorf("grant schema privileges: %w", err)
 	}
 	return result, nil
 }
