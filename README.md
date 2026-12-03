@@ -49,15 +49,14 @@ No exact birth date is seeded because it was not provided.
 
 ## Backend setup
 
-### 1. Create the PostgreSQL database
+### 1. Prepare the PostgreSQL database
 
-On the PostgreSQL server:
+Use a dedicated database so this app does not mix tables with other applications using the same PostgreSQL server. For the simplest deployment, set optional `DATABASE_ADMIN_URL` and the API will create the configured application user and `cat_food_tracker` automatically. Alternatively create them once manually:
 
 ```sql
-CREATE DATABASE cat_food_tracker;
+CREATE USER cat_food_app WITH PASSWORD 'replace-me';
+CREATE DATABASE cat_food_tracker OWNER cat_food_app;
 ```
-
-Use a dedicated database so this app does not mix tables with other applications using the same PostgreSQL server.
 
 ### 2. Configure secrets
 
@@ -71,6 +70,8 @@ Example:
 
 ```env
 DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/cat_food_tracker?sslmode=disable
+# Optional first bootstrap only:
+# DATABASE_ADMIN_URL=postgres://postgres:ADMIN_PASSWORD@HOST:5432/postgres?sslmode=disable
 API_TOKEN=replace-with-a-long-random-token
 TIMEZONE=America/Bogota
 ```

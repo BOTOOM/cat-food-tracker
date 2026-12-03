@@ -1,88 +1,138 @@
-# Despliegue de la API en un VPS con Coolify
+# Despliegue rápido de la API en Coolify con Dockerfile
 
-Esta guía deja la API disponible como `https://<subdominio>` usando el proxy HTTPS de Coolify. La app Android debe usar esa URL HTTPS; no uses HTTP para el token en producción.
+Esta guía usa directamente `backend/Dockerfile`, como prefieres. No necesitas crear ni mantener un YAML para este despliegue; el `docker-compose.yml` del repo queda solo como alternativa local/manual.
 
-## 1. Preparar DNS
+El resultado esperado es:
 
-1. Entra al panel DNS del dominio.
-2. Crea un registro `A` para el subdominio, por ejemplo `gatos-api.tudominio.com`, apuntando a la IP pública del VPS.
-3. Si el VPS tiene IPv6 y quieres usarla, crea también el registro `AAAA`.
-4. Espera a que resuelva:
-
-```bash
-dig +short gatos-api.tudominio.com
+```text
+App Android → https://gatos-api.tudominio.com → Coolify Proxy → contenedor API → contenedor PostgreSQL
 ```
 
-Debe devolver la IP del VPS antes de activar el dominio en Coolify.
+Redis existe en tu servidor, pero esta versión no lo usa: los cálculos son livianos y se ejecutan directo en PostgreSQL. No necesitas configurar `REDIS_URL` ni complicar el despliegue.
 
-## 2. Crear la base de datos dedicada
+## 0. Lo único que necesitas antes de empezar
 
-En el PostgreSQL existente crea una base separada. Lo recomendado es también crear un usuario dedicado:
+- PostgreSQL ya corriendo en un contenedor administrado por Coolify.
+- El subdominio apuntando al VPS. Como dices, de esa parte te encargas tú.
+- El repositorio accesible desde Coolify, preferiblemente mediante la integración de GitHub para que el despliegue automático sea más fácil.
 
-```sql
-CREATE USER cat_food_app WITH PASSWORD 'CAMBIA_ESTA_CLAVE';
-CREATE DATABASE cat_food_tracker OWNER cat_food_app;
+## 1. Copia la URL interna de PostgreSQL
+
+1. En Coolify abre el recurso de **PostgreSQL** que ya existe.
+2. En **General** busca **Postgres URL (internal)**.
+3. Copia esa URL. Tendrá una forma parecida a:
+
+```text
+postgres://postgres:CLAVE_REAL_POSTGRES@NOMBRE_CONTENEDOR_POSTGRES:5432/postgres
 ```
 
-No uses la base de datos de otra aplicación.
+Puede terminar con parámetros como `?sslmode=disable`; si aparecen, consérvalos.
 
-Si la contraseña contiene caracteres especiales como `@`, `#`, `/` o `:` deben ir codificados en la URL de conexión. Por ejemplo `@` se escribe `%40`.
+De esa URL lo importante es:
 
-## 3. Generar el token privado
+- usuario administrador: normalmente `postgres`
+- clave administradora: la que ya generó Coolify
+- host interno: `NOMBRE_CONTENEDOR_POSTGRES`
+- puerto interno: `5432`
 
-En el VPS o en cualquier máquina con OpenSSL:
+No uses `localhost`: dentro del contenedor de la API, `localhost` sería el propio contenedor de la API.
+
+## 2. Genera dos secretos nuevos
+
+En cualquier terminal ejecuta dos veces:
 
 ```bash
 openssl rand -hex 32
 ```
 
-Guarda el resultado; será `API_TOKEN` en Coolify y también el token que se escribe en la app Android.
+Usa los resultados así:
 
-## 4. Crear la aplicación en Coolify
+- primero: `API_TOKEN`, el token que también irá en el celular
+- segundo: clave del usuario de base de datos `cat_food_app`
 
-1. Abre Coolify y entra al proyecto/ambiente donde quieres desplegar.
-2. Selecciona **+ New** o **Add resource**.
+Como son hexadecimales, no necesitan codificación especial dentro de la URL.
+
+## 3. Crea la aplicación del backend en Coolify
+
+1. Abre el proyecto y ambiente de Coolify donde está PostgreSQL.
+2. Selecciona **+ New** / **Add resource**.
 3. Escoge **Application** desde el repositorio Git.
 4. Selecciona `BOTOOM/cat-food-tracker`.
-5. Para probar antes del merge puedes seleccionar la rama del PR. Para producción estable, usa `main` después de mergear.
-6. En **Build pack** o **Build strategy** escoge **Docker Compose**.
-7. Usa:
-   - **Base Directory:** `/`
-   - **Docker Compose Location:** `/docker-compose.yml`
-   - **Service:** `api`
-   - **Puerto interno:** `8080`
+5. Selecciona la rama:
+   - mientras el PR no esté mergeado: `devin/1796231818-initial-cat-food-tracker`
+   - para producción después del merge: `main`
+6. En **Build pack** selecciona **Dockerfile**.
+7. Configura el build:
+   - **Base Directory:** `/backend`
+   - **Dockerfile Location:** `/Dockerfile`
+   - **Ports Exposes:** `8080`
+8. Selecciona el mismo **server** y la misma **destination/network** donde está PostgreSQL. Normalmente la destination es `coolify`.
+9. Crea la aplicación, todavía sin desplegar si Coolify te da la opción.
 
-Alternativa: si la interfaz de Coolify te resulta más clara con Dockerfile, escoge **Dockerfile**, con **Base Directory** `/backend`, **Dockerfile Location** `/Dockerfile` y puerto interno `8080`. El resultado es equivalente porque el compose solo construye ese Dockerfile.
+No necesitas archivo YAML: Coolify construirá la imagen con `/backend/Dockerfile` en cada despliegue.
 
-## 5. Configurar variables en Coolify
+## 4. Configura variables de entorno
 
-En la aplicación desplegada abre **Environment Variables** y crea estas variables de runtime:
+Abre **Environment Variables** de la nueva aplicación y crea estas variables como variables de runtime/disponibles en el contenedor:
 
 ```env
-DATABASE_URL=postgres://cat_food_app:CLAVE@HOST_POSTGRES:5432/cat_food_tracker?sslmode=disable
-API_TOKEN=TOKEN_GENERADO_CON_OPENSSL
+DATABASE_URL=postgres://cat_food_app:CLAVE_NUEVA_APP@NOMBRE_CONTENEDOR_POSTGRES:5432/cat_food_tracker?sslmode=disable
+DATABASE_ADMIN_URL=postgres://postgres:CLAVE_REAL_POSTGRES@NOMBRE_CONTENEDOR_POSTGRES:5432/postgres?sslmode=disable
+API_TOKEN=TOKEN_LARGO_GENERADO
 TIMEZONE=America/Bogota
 ```
 
-Detalles importantes:
+Reemplaza:
 
-- `HOST_POSTGRES` no debe ser `localhost` cuando PostgreSQL está fuera del contenedor de la API: dentro del contenedor, `localhost` es el propio contenedor.
-- Si PostgreSQL corre directamente en el VPS, usa la IP privada del VPS o la IP/host que ya usan tus otras aplicaciones contenedorizadas.
-- Si PostgreSQL es otro contenedor de Coolify/Docker, usa el nombre o host interno que usan las otras apps y asegúrate de que la red de Docker permita la conexión.
-- Si tu PostgreSQL sí tiene TLS configurado con un certificado válido para ese host, cambia `sslmode=disable` por `sslmode=verify-full`. No uses `sslmode=require` porque cifra sin verificar la identidad del servidor. Si es una conexión interna sin TLS de PostgreSQL dentro de una red privada de Docker/VPS, `disable` es habitual; el token de la app sigue protegido porque entra a la API por HTTPS.
+- `CLAVE_NUEVA_APP`: una de las claves hexadecimales generadas
+- `TOKEN_LARGO_GENERADO`: la otra clave hexadecimal generada
+- `CLAVE_REAL_POSTGRES`: la clave real de PostgreSQL que aparece en la URL interna de Coolify
+- `NOMBRE_CONTENEDOR_POSTGRES`: el host interno copiado de esa URL
 
-## 6. Configurar dominio HTTPS
+`DATABASE_ADMIN_URL` es opcional, pero es la pieza que permite que el backend cree automáticamente:
+
+1. el usuario `cat_food_app`, si no existe
+2. la base `cat_food_tracker`, si no existe
+3. los permisos de esa base para ese usuario
+4. las tablas y datos iniciales mediante las migraciones normales
+
+Por seguridad, cuando el primer despliegue funcione puedes borrar `DATABASE_ADMIN_URL` de Coolify y redeployar. La base y el usuario ya quedarán creados. Si prefieres no poner credenciales administrativas en Coolify, usa la opción manual de la sección 8.
+
+## 5. Configura el dominio HTTPS
 
 1. En la aplicación de Coolify abre **Domains**.
-2. Agrega el dominio:
+2. Agrega:
    - **Protocol:** `https`
-   - **Domain:** `gatos-api.tudominio.com`
+   - **Domain:** tu subdominio, por ejemplo `gatos-api.tudominio.com`
    - **Port:** `8080`
-   - **Service:** `api` si Coolify lo solicita
-3. Activa **Redirect HTTP to HTTPS** si aparece la opción.
-4. Despliega y espera a que Coolify emita el certificado TLS.
+3. Activa **Redirect HTTP to HTTPS** si Coolify muestra la opción.
+4. Guarda.
 
-## 7. Verificar el despliegue
+Como ya te encargas del DNS, lo importante es que el subdominio resuelva a la IP pública del VPS antes de emitir el certificado.
+
+## 6. Despliega por primera vez
+
+1. Selecciona **Deploy**.
+2. Abre los logs del despliegue.
+3. Espera a que termine el build de Docker.
+4. En los logs de la API deberías ver algo como:
+
+```text
+database bootstrap complete: user_created=true database_created=true
+cat food tracker API listening on :8080
+```
+
+Si el usuario o la base ya existían, la primera línea puede no aparecer y está bien.
+
+## 7. Verifica que quedó funcionando
+
+Reemplaza el dominio y el token:
+
+```bash
+curl https://gatos-api.tudominio.com/health
+```
+
+Debe responder algo equivalente a OK.
 
 Sin token debe rechazar:
 
@@ -95,47 +145,92 @@ Esperado: `401 Unauthorized`.
 Con token debe responder:
 
 ```bash
-curl -H "Authorization: Bearer TOKEN_GENERADO" https://gatos-api.tudominio.com/api/cats
+curl -H "Authorization: Bearer TOKEN_LARGO_GENERADO" \
+  https://gatos-api.tudominio.com/api/cats
 ```
 
-Esperado: una lista JSON con Jack y Rosie después de las migraciones iniciales.
+Esperado: JSON con Jack y Rosie.
 
-También puedes revisar:
-
-```bash
-curl https://gatos-api.tudominio.com/health
-```
-
-## 8. Conectar la app Android
-
-En el celular, abre la app y entra a **Configuración**:
+Cuando esto funcione, configura en el celular:
 
 - **URL del backend:** `https://gatos-api.tudominio.com`
-- **Token privado:** el mismo `API_TOKEN` configurado en Coolify
+- **Token privado:** `TOKEN_LARGO_GENERADO`
 
-La app valida que la URL use HTTPS. No hace falta escribir `/api` al final; solo el dominio base.
+## 8. Alternativa manual sin guardar credenciales administrativas
 
-## 9. Actualizaciones posteriores
+Si no quieres usar `DATABASE_ADMIN_URL`, crea usuario y base una sola vez dentro del contenedor PostgreSQL.
 
-1. Sube el cambio a la rama configurada en Coolify.
-2. En Coolify selecciona **Deploy** o deja que el webhook de Git lo despliegue automáticamente.
-3. Las migraciones SQL se aplican solas al arrancar y no sobrescriben datos ya editados.
-4. Verifica `/health` y `/api/cats` después del despliegue.
+Primero obtén el nombre real del contenedor desde la URL interna de Coolify o con:
+
+```bash
+docker ps --format '{{.Names}}' | grep -i postgres
+```
+
+Luego entra a `psql`:
+
+```bash
+docker exec -it NOMBRE_CONTENEDOR_POSTGRES psql -U postgres -d postgres
+```
+
+Ejecuta, cambiando la clave:
+
+```sql
+CREATE USER cat_food_app WITH PASSWORD 'CLAVE_NUEVA_APP';
+CREATE DATABASE cat_food_tracker OWNER cat_food_app;
+```
+
+Sal con `\q`. Después configura solo:
+
+```env
+DATABASE_URL=postgres://cat_food_app:CLAVE_NUEVA_APP@NOMBRE_CONTENEDOR_POSTGRES:5432/cat_food_tracker?sslmode=disable
+API_TOKEN=TOKEN_LARGO_GENERADO
+TIMEZONE=America/Bogota
+```
+
+No configures `DATABASE_ADMIN_URL` en esta opción.
+
+## 9. Activar despliegue automático al hacer push
+
+Si conectaste el repo con la integración de GitHub de Coolify:
+
+1. Abre la aplicación en Coolify.
+2. Ve a **Advanced → Deployment**.
+3. Activa **Deploy on push (webhooks)** en **Auto deploy**.
+4. Cada push a la rama configurada desplegará una nueva imagen usando `backend/Dockerfile`.
+
+Si conectaste el repo por URL pública o deploy key, Coolify puede no configurar el evento automáticamente:
+
+1. Abre **Webhooks** en la aplicación de Coolify.
+2. Copia la URL de **Manual Git webhook** para GitHub.
+3. Define un secreto largo en Coolify.
+4. En GitHub abre **Settings → Webhooks → Add webhook**.
+5. Pega la URL de Coolify, usa el mismo secreto, formato JSON y evento `push`.
+
+## 10. Actualizaciones y migraciones
+
+- Cada despliegue reconstruye la imagen desde `backend/Dockerfile`.
+- Al arrancar, la API aplica migraciones pendientes automáticamente.
+- Las migraciones ya aplicadas no se vuelven a ejecutar ni sobrescriben datos editados.
+- No necesitas entrar manualmente al contenedor para actualizar tablas.
 
 ## Problemas frecuentes
 
-### La API arranca pero aparece error de conexión a PostgreSQL
+### `no such host` o `dial tcp: lookup ...`
 
-Casi siempre `HOST_POSTGRES` es `localhost` o el contenedor de la API no está en la red correcta. Usa la IP/host real de PostgreSQL y verifica usuario, contraseña, base y puerto.
+La API no está en la misma red Docker/destination que PostgreSQL. En Coolify cambia la aplicación a la misma destination del recurso PostgreSQL y redeploya.
 
-### El dominio no emite certificado
+### `password authentication failed`
 
-Verifica primero que `dig +short gatos-api.tudominio.com` devuelva la IP pública del VPS y que los puertos 80/443 estén abiertos hacia Coolify.
+La clave de `DATABASE_URL` no coincide con la del usuario PostgreSQL. Si acabas de crear el usuario manualmente, revisa que sea exactamente la misma clave. Si usaste bootstrap, revisa que `DATABASE_ADMIN_URL` sea correcta y que el host sea el mismo.
 
-### `/health` funciona pero `/api/cats` da 401
+### `database "cat_food_tracker" does not exist`
 
-Es lo esperado sin header. Revisa que el token del celular sea exactamente igual al `API_TOKEN` de Coolify, sin espacios al inicio o final.
+No se ejecutó bootstrap. Configura `DATABASE_ADMIN_URL` y redeploya, o crea la base manualmente como en la sección 8.
 
-### La app no acepta la URL
+### El certificado HTTPS no se emite
 
-Debe comenzar con `https://` y tener un host válido, por ejemplo `https://gatos-api.tudominio.com`.
+Normalmente el DNS aún no apunta al VPS o los puertos 80/443 no están abiertos hacia el proxy de Coolify.
+
+### ¿Falta Redis?
+
+No. Redis está disponible en el servidor, pero este MVP no lo necesita. Agregarlo ahora no mejoraría de forma perceptible una app privada de dos gatos y sí añadiría otra variable, dependencia y posible punto de fallo.
