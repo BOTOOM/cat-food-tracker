@@ -213,7 +213,8 @@ func TestFirstFoodIgnoresDecimalMissedPortionRounding(t *testing.T) {
 
 	found := firstPortionEventTime(schedules, []PortionEvent{missed}, start, end, location)
 
-	if found != nil {
-		t.Fatalf("expected fully missed decimal portions to provide no food, got %v", found)
+	want := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
+	if found == nil || !found.Equal(want) {
+		t.Fatalf("expected the next uncorrected decimal dispensing at %v, got %v", want, found)
 	}
 }
