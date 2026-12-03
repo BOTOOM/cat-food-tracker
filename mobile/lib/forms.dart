@@ -933,6 +933,14 @@ String defaultIncidentTitle(String type) {
       return 'Otro síntoma';
     case 'food':
       return 'Comida';
+    case 'health':
+      return 'Salud';
+    case 'appetite':
+      return 'Cambio de apetito';
+    case 'behavior':
+      return 'Comportamiento';
+    case 'other':
+      return 'Novedad';
     default:
       return '';
   }
