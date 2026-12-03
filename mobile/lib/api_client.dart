@@ -63,6 +63,9 @@ class ApiClient {
 
   String _utc(DateTime value) => value.toUtc().toIso8601String();
 
+  String _date(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
   Future<List<Cat>> listCats() async =>
       _list(await _request('GET', '/api/cats'), Cat.fromJson);
 
@@ -340,6 +343,91 @@ class ApiClient {
     );
     return CatWeight.fromJson(data);
   }
+
+  Future<List<HealthRecord>> listHealthRecords(
+    int catId, {
+    String? category,
+  }) async => _list(
+    await _request(
+      'GET',
+      '/api/cats/$catId/health-records',
+      query: category == null ? null : {'category': category},
+    ),
+    HealthRecord.fromJson,
+  );
+
+  Map<String, dynamic> _healthRecordBody({
+    required String category,
+    required String name,
+    required DateTime occurredOn,
+    DateTime? nextDueOn,
+    required String dosage,
+    required String frequency,
+    required String notes,
+  }) => {
+    'category': category,
+    'name': name,
+    'occurred_on': _date(occurredOn),
+    'next_due_on': nextDueOn == null ? '' : _date(nextDueOn),
+    'dosage': dosage,
+    'frequency': frequency,
+    'notes': notes,
+  };
+
+  Future<HealthRecord> createHealthRecord({
+    required int catId,
+    required String category,
+    required String name,
+    required DateTime occurredOn,
+    DateTime? nextDueOn,
+    String dosage = '',
+    String frequency = '',
+    String notes = '',
+  }) async {
+    final data = await _request(
+      'POST',
+      '/api/cats/$catId/health-records',
+      body: _healthRecordBody(
+        category: category,
+        name: name,
+        occurredOn: occurredOn,
+        nextDueOn: nextDueOn,
+        dosage: dosage,
+        frequency: frequency,
+        notes: notes,
+      ),
+    );
+    return HealthRecord.fromJson(data);
+  }
+
+  Future<HealthRecord> updateHealthRecord({
+    required int id,
+    required String category,
+    required String name,
+    required DateTime occurredOn,
+    DateTime? nextDueOn,
+    String dosage = '',
+    String frequency = '',
+    String notes = '',
+  }) async {
+    final data = await _request(
+      'PUT',
+      '/api/health-records/$id',
+      body: _healthRecordBody(
+        category: category,
+        name: name,
+        occurredOn: occurredOn,
+        nextDueOn: nextDueOn,
+        dosage: dosage,
+        frequency: frequency,
+        notes: notes,
+      ),
+    );
+    return HealthRecord.fromJson(data);
+  }
+
+  Future<void> deleteHealthRecord(int id) =>
+      _request('DELETE', '/api/health-records/$id');
 
   Future<List<Incident>> listIncidents({int? catId}) async => _list(
     await _request(

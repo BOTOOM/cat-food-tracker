@@ -8,7 +8,16 @@ DateTime? asDateTimeOrNull(dynamic value) {
   return DateTime.tryParse(value.toString());
 }
 
-DateTime asDateTime(dynamic value) => asDateTimeOrNull(value) ?? DateTime.fromMillisecondsSinceEpoch(0);
+DateTime asDateTime(dynamic value) =>
+    asDateTimeOrNull(value) ?? DateTime.fromMillisecondsSinceEpoch(0);
+
+DateTime asDateOnly(dynamic value) {
+  final text = value?.toString() ?? '';
+  return DateTime.tryParse(
+        text.substring(0, text.length < 10 ? text.length : 10),
+      ) ??
+      DateTime.fromMillisecondsSinceEpoch(0);
+}
 
 class Cat {
   final int id;
@@ -34,16 +43,18 @@ class Cat {
   });
 
   factory Cat.fromJson(Map<String, dynamic> json) => Cat(
-        id: json['id'] as int,
-        name: json['name'] ?? '',
-        sex: json['sex'] ?? '',
-        breed: json['breed'] ?? '',
-        color: json['color'] ?? '',
-        microchip: json['microchip'] ?? '',
-        birthDate: json['birth_date'] == null ? null : DateTime.tryParse(json['birth_date'].toString().substring(0, 10)),
-        bowlWeightG: asDouble(json['bowl_weight_g']),
-        notes: json['notes'] ?? '',
-      );
+    id: json['id'] as int,
+    name: json['name'] ?? '',
+    sex: json['sex'] ?? '',
+    breed: json['breed'] ?? '',
+    color: json['color'] ?? '',
+    microchip: json['microchip'] ?? '',
+    birthDate: json['birth_date'] == null
+        ? null
+        : DateTime.tryParse(json['birth_date'].toString().substring(0, 10)),
+    bowlWeightG: asDouble(json['bowl_weight_g']),
+    notes: json['notes'] ?? '',
+  );
 }
 
 class FeedingSchedule {
@@ -63,10 +74,14 @@ class FeedingSchedule {
     required this.active,
   });
 
-  factory FeedingSchedule.fromJson(Map<String, dynamic> json) => FeedingSchedule(
+  factory FeedingSchedule.fromJson(Map<String, dynamic> json) =>
+      FeedingSchedule(
         id: json['id'] as int,
         catId: json['cat_id'] as int,
-        timeOfDay: (json['time_of_day'] ?? '').toString().padRight(5, '0').substring(0, 5),
+        timeOfDay: (json['time_of_day'] ?? '')
+            .toString()
+            .padRight(5, '0')
+            .substring(0, 5),
         portions: json['portions'] as int,
         portionWeightG: asDouble(json['portion_weight_g']),
         active: json['active'] ?? true,
@@ -93,14 +108,14 @@ class PortionEvent {
   });
 
   factory PortionEvent.fromJson(Map<String, dynamic> json) => PortionEvent(
-        id: json['id'] as int,
-        catId: json['cat_id'] as int,
-        occurredAt: asDateTime(json['occurred_at']),
-        portions: json['portions'] as int,
-        portionWeightG: asDouble(json['portion_weight_g']),
-        source: json['source'] ?? 'manual',
-        notes: json['notes'] ?? '',
-      );
+    id: json['id'] as int,
+    catId: json['cat_id'] as int,
+    occurredAt: asDateTime(json['occurred_at']),
+    portions: json['portions'] as int,
+    portionWeightG: asDouble(json['portion_weight_g']),
+    source: json['source'] ?? 'manual',
+    notes: json['notes'] ?? '',
+  );
 }
 
 class BowlMeasurement {
@@ -122,7 +137,8 @@ class BowlMeasurement {
     required this.notes,
   });
 
-  factory BowlMeasurement.fromJson(Map<String, dynamic> json) => BowlMeasurement(
+  factory BowlMeasurement.fromJson(Map<String, dynamic> json) =>
+      BowlMeasurement(
         id: json['id'] as int,
         catId: json['cat_id'] as int,
         measuredAt: asDateTime(json['measured_at']),
@@ -149,12 +165,50 @@ class CatWeight {
   });
 
   factory CatWeight.fromJson(Map<String, dynamic> json) => CatWeight(
-        id: json['id'] as int,
-        catId: json['cat_id'] as int,
-        measuredAt: asDateTime(json['measured_at']),
-        weightG: asDouble(json['weight_g']),
-        notes: json['notes'] ?? '',
-      );
+    id: json['id'] as int,
+    catId: json['cat_id'] as int,
+    measuredAt: asDateTime(json['measured_at']),
+    weightG: asDouble(json['weight_g']),
+    notes: json['notes'] ?? '',
+  );
+}
+
+class HealthRecord {
+  final int id;
+  final int catId;
+  final String category;
+  final String name;
+  final DateTime occurredOn;
+  final DateTime? nextDueOn;
+  final String dosage;
+  final String frequency;
+  final String notes;
+
+  HealthRecord({
+    required this.id,
+    required this.catId,
+    required this.category,
+    required this.name,
+    required this.occurredOn,
+    required this.nextDueOn,
+    required this.dosage,
+    required this.frequency,
+    required this.notes,
+  });
+
+  factory HealthRecord.fromJson(Map<String, dynamic> json) => HealthRecord(
+    id: json['id'] as int,
+    catId: json['cat_id'] as int,
+    category: json['category'] ?? '',
+    name: json['name'] ?? '',
+    occurredOn: asDateOnly(json['occurred_on']),
+    nextDueOn: json['next_due_on'] == null
+        ? null
+        : asDateOnly(json['next_due_on']),
+    dosage: json['dosage'] ?? '',
+    frequency: json['frequency'] ?? '',
+    notes: json['notes'] ?? '',
+  );
 }
 
 class Incident {
@@ -175,13 +229,13 @@ class Incident {
   });
 
   factory Incident.fromJson(Map<String, dynamic> json) => Incident(
-        id: json['id'] as int,
-        catId: json['cat_id'] as int?,
-        occurredAt: asDateTime(json['occurred_at']),
-        type: json['type'] ?? 'other',
-        title: json['title'] ?? '',
-        notes: json['notes'] ?? '',
-      );
+    id: json['id'] as int,
+    catId: json['cat_id'] as int?,
+    occurredAt: asDateTime(json['occurred_at']),
+    type: json['type'] ?? 'other',
+    title: json['title'] ?? '',
+    notes: json['notes'] ?? '',
+  );
 }
 
 class DailyConsumption {
@@ -199,7 +253,8 @@ class DailyConsumption {
     required this.measurements,
   });
 
-  factory DailyConsumption.fromJson(Map<String, dynamic> json) => DailyConsumption(
+  factory DailyConsumption.fromJson(Map<String, dynamic> json) =>
+      DailyConsumption(
         date: json['date'] ?? '',
         consumedG: asDouble(json['consumed_g']),
         dispensedG: asDouble(json['dispensed_g']),
@@ -233,7 +288,8 @@ class ConsumptionInterval {
     required this.anomalous,
   });
 
-  factory ConsumptionInterval.fromJson(Map<String, dynamic> json) => ConsumptionInterval(
+  factory ConsumptionInterval.fromJson(Map<String, dynamic> json) =>
+      ConsumptionInterval(
         startMeasuredAt: asDateTime(json['start_measured_at']),
         endMeasuredAt: asDateTime(json['end_measured_at']),
         startFoodWeightG: asDouble(json['start_food_weight_g']),
@@ -269,13 +325,22 @@ class CatSummary {
   });
 
   factory CatSummary.fromJson(Map<String, dynamic> json) => CatSummary(
-        latestMeasurement: json['latest_measurement'] == null ? null : BowlMeasurement.fromJson(json['latest_measurement']),
-        scheduledPortionsPerDay: json['scheduled_portions_per_day'] ?? 0,
-        scheduledGramsPerDay: asDouble(json['scheduled_grams_per_day']),
-        averageDailyConsumptionG: asDouble(json['average_daily_consumption_g']),
-        coverageHours: asDouble(json['coverage_hours']),
-        projectedFoodWeightTomorrowG: json['projected_food_weight_tomorrow_g'] == null ? null : asDouble(json['projected_food_weight_tomorrow_g']),
-        intervals: ((json['intervals'] ?? []) as List).map((item) => ConsumptionInterval.fromJson(item)).toList(),
-        daily: ((json['daily'] ?? []) as List).map((item) => DailyConsumption.fromJson(item)).toList(),
-      );
+    latestMeasurement: json['latest_measurement'] == null
+        ? null
+        : BowlMeasurement.fromJson(json['latest_measurement']),
+    scheduledPortionsPerDay: json['scheduled_portions_per_day'] ?? 0,
+    scheduledGramsPerDay: asDouble(json['scheduled_grams_per_day']),
+    averageDailyConsumptionG: asDouble(json['average_daily_consumption_g']),
+    coverageHours: asDouble(json['coverage_hours']),
+    projectedFoodWeightTomorrowG:
+        json['projected_food_weight_tomorrow_g'] == null
+        ? null
+        : asDouble(json['projected_food_weight_tomorrow_g']),
+    intervals: ((json['intervals'] ?? []) as List)
+        .map((item) => ConsumptionInterval.fromJson(item))
+        .toList(),
+    daily: ((json['daily'] ?? []) as List)
+        .map((item) => DailyConsumption.fromJson(item))
+        .toList(),
+  );
 }

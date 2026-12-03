@@ -667,6 +667,260 @@ Future<bool> showCatWeightSheet(
   return saved ?? false;
 }
 
+Future<DateTime?> pickDate(
+  BuildContext context,
+  DateTime initial, {
+  bool allowFuture = false,
+}) {
+  final now = DateTime.now();
+  return showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: DateTime(now.year - 10, 1, 1),
+    lastDate: allowFuture
+        ? DateTime(now.year + 10, 12, 31)
+        : DateTime(now.year, now.month, now.day + 1),
+  );
+}
+
+String healthRecordNameHint(String category) {
+  switch (category) {
+    case 'vaccine':
+      return 'Triple Felina, rabia...';
+    case 'surgery':
+      return 'Esterilización, cirugía...';
+    case 'medication':
+      return 'Antibiótico, antinflamatorio...';
+    case 'deworming':
+      return 'Desparasitante interno/externo';
+    default:
+      return '';
+  }
+}
+
+String healthOccurredLabel(String category) {
+  switch (category) {
+    case 'vaccine':
+      return 'Fecha de aplicación';
+    case 'surgery':
+      return 'Fecha de cirugía';
+    case 'medication':
+      return 'Fecha de inicio';
+    case 'deworming':
+      return 'Fecha de desparasitación';
+    default:
+      return 'Fecha';
+  }
+}
+
+String healthNextDueLabel(String category) {
+  switch (category) {
+    case 'vaccine':
+      return 'Próxima dosis (opcional)';
+    case 'medication':
+      return 'Final o próximo control (opcional)';
+    case 'deworming':
+      return 'Próxima desparasitación (opcional)';
+    default:
+      return 'Próxima fecha (opcional)';
+  }
+}
+
+Future<bool> showHealthRecordSheet(
+  BuildContext context,
+  ApiClient api,
+  Cat cat, {
+  required String category,
+  HealthRecord? record,
+}) async {
+  final editing = record != null;
+  final nameController = TextEditingController(text: record?.name ?? '');
+  final dosageController = TextEditingController(text: record?.dosage ?? '');
+  final frequencyController = TextEditingController(
+    text: record?.frequency ?? '',
+  );
+  final notesController = TextEditingController(text: record?.notes ?? '');
+  DateTime occurredOn = record?.occurredOn ?? DateTime.now();
+  DateTime? nextDueOn = record?.nextDueOn;
+  bool saving = false;
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheetState) {
+        final isMedication = category == 'medication';
+        final showDosage = isMedication || category == 'deworming';
+        final showNextDue = category != 'surgery';
+        return sheetScaffold(
+          context,
+          editing
+              ? 'Editar ${healthCategoryLabel(category).toLowerCase()}'
+              : 'Agregar ${healthCategoryLabel(category).toLowerCase()}',
+          [
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: 'Nombre',
+                hintText: healthRecordNameHint(category),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_outlined),
+              title: Text(healthOccurredLabel(category)),
+              subtitle: Text(formatDate(occurredOn)),
+              trailing: TextButton(
+                onPressed: () async {
+                  final picked = await pickDate(context, occurredOn);
+                  if (picked != null) setSheetState(() => occurredOn = picked);
+                },
+                child: const Text('Cambiar'),
+              ),
+            ),
+            if (showNextDue)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event_repeat_outlined),
+                title: Text(healthNextDueLabel(category)),
+                subtitle: Text(
+                  nextDueOn == null
+                      ? 'Sin fecha programada'
+                      : formatDate(nextDueOn!),
+                ),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    TextButton(
+                      onPressed: () async {
+                        final picked = await pickDate(
+                          context,
+                          nextDueOn ?? occurredOn,
+                          allowFuture: true,
+                        );
+                        if (picked != null) {
+                          setSheetState(() => nextDueOn = picked);
+                        }
+                      },
+                      child: const Text('Elegir'),
+                    ),
+                    if (nextDueOn != null)
+                      TextButton(
+                        onPressed: () => setSheetState(() => nextDueOn = null),
+                        child: const Text('Quitar'),
+                      ),
+                  ],
+                ),
+              ),
+            if (showDosage) ...[
+              TextField(
+                controller: dosageController,
+                decoration: const InputDecoration(
+                  labelText: 'Dosis (opcional)',
+                  hintText: 'Ej: 1 tableta',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (isMedication) ...[
+              TextField(
+                controller: frequencyController,
+                decoration: const InputDecoration(
+                  labelText: 'Frecuencia (opcional)',
+                  hintText: 'Ej: cada 12 horas por 7 días',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: notesController,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Notas (opcional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (nameController.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Escribe un nombre')),
+                        );
+                        return;
+                      }
+                      if (nextDueOn != null &&
+                          nextDueOn!.isBefore(occurredOn)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'La próxima fecha no puede ser anterior a la fecha inicial',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      setSheetState(() => saving = true);
+                      try {
+                        if (editing) {
+                          await api.updateHealthRecord(
+                            id: record.id,
+                            category: category,
+                            name: nameController.text.trim(),
+                            occurredOn: occurredOn,
+                            nextDueOn: nextDueOn,
+                            dosage: dosageController.text.trim(),
+                            frequency: frequencyController.text.trim(),
+                            notes: notesController.text.trim(),
+                          );
+                        } else {
+                          await api.createHealthRecord(
+                            catId: cat.id,
+                            category: category,
+                            name: nameController.text.trim(),
+                            occurredOn: occurredOn,
+                            nextDueOn: nextDueOn,
+                            dosage: dosageController.text.trim(),
+                            frequency: frequencyController.text.trim(),
+                            notes: notesController.text.trim(),
+                          );
+                        }
+                        if (context.mounted) Navigator.of(context).pop(true);
+                      } catch (error) {
+                        if (context.mounted) {
+                          setSheetState(() => saving = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('No se pudo guardar: $error'),
+                            ),
+                          );
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined),
+              label: Text(
+                saving
+                    ? 'Guardando...'
+                    : editing
+                    ? 'Guardar cambios'
+                    : 'Guardar registro',
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  return saved ?? false;
+}
+
 Future<bool> showIncidentSheet(
   BuildContext context,
   ApiClient api,

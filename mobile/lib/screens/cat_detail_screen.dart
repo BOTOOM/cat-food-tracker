@@ -7,6 +7,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../api_client.dart';
 import '../forms.dart';
 import '../models.dart';
+import '../pet_style.dart';
 import '../utils.dart';
 import 'home_screen.dart';
 
@@ -45,6 +46,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       widget.api.listPortionEvents(widget.cat.id),
       widget.api.listCatWeights(widget.cat.id),
       widget.api.listIncidents(catId: widget.cat.id),
+      widget.api.listHealthRecords(widget.cat.id),
     ]);
     return _DetailData(
       summary: results[0] as CatSummary,
@@ -53,6 +55,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       portionEvents: results[3] as List<PortionEvent>,
       weights: results[4] as List<CatWeight>,
       incidents: results[5] as List<Incident>,
+      healthRecords: results[6] as List<HealthRecord>,
     );
   }
 
@@ -97,7 +100,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.cat.name),
@@ -109,6 +112,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
               Tab(icon: Icon(Icons.schedule_outlined), text: 'Horarios'),
               Tab(icon: Icon(Icons.monitor_weight_outlined), text: 'Peso'),
               Tab(icon: Icon(Icons.event_note_outlined), text: 'Novedades'),
+              Tab(icon: Icon(Icons.favorite_outline), text: 'Salud'),
             ],
           ),
         ),
@@ -247,6 +251,30 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     () => widget.api.deleteIncident(incident.id),
                   ),
                 ),
+                _HealthTab(
+                  records: data.healthRecords,
+                  onAdd: (category) => _run(
+                    () => showHealthRecordSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      category: category,
+                    ),
+                  ),
+                  onEdit: (record) => _run(
+                    () => showHealthRecordSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      category: record.category,
+                      record: record,
+                    ),
+                  ),
+                  onDelete: (record) => _confirmDelete(
+                    '${healthCategoryLabel(record.category).toLowerCase()} "${record.name}"',
+                    () => widget.api.deleteHealthRecord(record.id),
+                  ),
+                ),
               ],
             );
           },
@@ -263,6 +291,7 @@ class _DetailData {
   final List<PortionEvent> portionEvents;
   final List<CatWeight> weights;
   final List<Incident> incidents;
+  final List<HealthRecord> healthRecords;
 
   _DetailData({
     required this.summary,
@@ -271,6 +300,7 @@ class _DetailData {
     required this.portionEvents,
     required this.weights,
     required this.incidents,
+    required this.healthRecords,
   });
 }
 
@@ -823,6 +853,166 @@ class _WeightsTab extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+IconData healthCategoryIcon(String category) {
+  switch (category) {
+    case 'vaccine':
+      return Icons.vaccines_outlined;
+    case 'surgery':
+      return Icons.medical_services_outlined;
+    case 'medication':
+      return Icons.medication_outlined;
+    case 'deworming':
+      return Icons.shield_outlined;
+    default:
+      return Icons.favorite_outline;
+  }
+}
+
+String healthRecordDetail(HealthRecord record) {
+  final parts = <String>[
+    formatDate(record.occurredOn),
+    if (record.nextDueOn != null) 'próxima: ${formatDate(record.nextDueOn!)}',
+    if (record.dosage.isNotEmpty) 'dosis: ${record.dosage}',
+    if (record.frequency.isNotEmpty) record.frequency,
+    if (record.notes.isNotEmpty) record.notes,
+  ];
+  return parts.join(' · ');
+}
+
+class _HealthTab extends StatelessWidget {
+  final List<HealthRecord> records;
+  final void Function(String category) onAdd;
+  final void Function(HealthRecord record) onEdit;
+  final void Function(HealthRecord record) onDelete;
+
+  const _HealthTab({
+    required this.records,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  static const categories = ['vaccine', 'surgery', 'medication', 'deworming'];
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'Histórico de salud',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 14),
+        for (final category in categories) ...[
+          _HealthSection(
+            category: category,
+            records: records
+                .where((record) => record.category == category)
+                .toList(),
+            onAdd: () => onAdd(category),
+            onEdit: onEdit,
+            onDelete: onDelete,
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _HealthSection extends StatelessWidget {
+  final String category;
+  final List<HealthRecord> records;
+  final VoidCallback onAdd;
+  final void Function(HealthRecord record) onEdit;
+  final void Function(HealthRecord record) onDelete;
+
+  const _HealthSection({
+    required this.category,
+    required this.records,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: PetColors.sand,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: category == 'vaccine',
+          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+          leading: Icon(
+            healthCategoryIcon(category),
+            color: PetColors.coralDark,
+            size: 30,
+          ),
+          title: Text(
+            healthCategoryLabel(category),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          children: [
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: records.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Todavía no hay registros en esta sección.'),
+                    )
+                  : Column(
+                      children: [
+                        for (final record in records)
+                          ListTile(
+                            title: Text(record.name),
+                            subtitle: Text(healthRecordDetail(record)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Editar',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => onEdit(record),
+                                ),
+                                IconButton(
+                                  tooltip: 'Eliminar',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () => onDelete(record),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.center,
+              child: OutlinedButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add),
+                label: const Text('Agregar'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

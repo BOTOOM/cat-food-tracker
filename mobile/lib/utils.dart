@@ -22,6 +22,21 @@ String sexLabel(String sex) {
   }
 }
 
+String healthCategoryLabel(String category) {
+  switch (category) {
+    case 'vaccine':
+      return 'Vacunas';
+    case 'surgery':
+      return 'Cirugías';
+    case 'medication':
+      return 'Medicamentos';
+    case 'deworming':
+      return 'Desparasitación';
+    default:
+      return category;
+  }
+}
+
 String incidentTypeLabel(String type) {
   switch (type) {
     case 'vomit':
