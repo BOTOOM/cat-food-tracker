@@ -49,7 +49,13 @@ DateTime? mostRecentScheduledTime(
       time.minute,
     );
     if (candidate.isAfter(now)) {
-      candidate = candidate.subtract(const Duration(days: 1));
+      candidate = DateTime(
+        now.year,
+        now.month,
+        now.day - 1,
+        time.hour,
+        time.minute,
+      );
     }
     if (latest == null || candidate.isAfter(latest)) latest = candidate;
   }
@@ -436,10 +442,14 @@ Future<bool> showPortionEventSheet(
               ],
               onChanged: (value) => setSheetState(() {
                 source = value ?? 'manual';
-                if (!editing && source == 'missed' && !timeChanged) {
-                  occurredAt =
-                      mostRecentScheduledTime(schedules, DateTime.now()) ??
-                      occurredAt;
+                if (!editing && !timeChanged) {
+                  if (source == 'missed') {
+                    occurredAt =
+                        mostRecentScheduledTime(schedules, DateTime.now()) ??
+                        occurredAt;
+                  } else {
+                    occurredAt = DateTime.now();
+                  }
                 }
               }),
             ),
