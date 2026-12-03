@@ -33,6 +33,29 @@ TimeOfDay parseTimeOfDayInput(String value) {
   );
 }
 
+DateTime? mostRecentScheduledTime(
+  List<FeedingSchedule> schedules,
+  DateTime now,
+) {
+  DateTime? latest;
+  for (final schedule in schedules) {
+    if (!schedule.active) continue;
+    final time = parseTimeOfDayInput(schedule.timeOfDay);
+    var candidate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      time.hour,
+      time.minute,
+    );
+    if (candidate.isAfter(now)) {
+      candidate = candidate.subtract(const Duration(days: 1));
+    }
+    if (latest == null || candidate.isAfter(latest)) latest = candidate;
+  }
+  return latest;
+}
+
 Widget sheetScaffold(
   BuildContext context,
   String title,
@@ -341,6 +364,7 @@ Future<bool> showPortionEventSheet(
   ApiClient api,
   Cat cat, {
   PortionEvent? event,
+  List<FeedingSchedule> schedules = const [],
 }) async {
   final editing = event != null;
   final portionsController = TextEditingController(
@@ -352,6 +376,7 @@ Future<bool> showPortionEventSheet(
   final notesController = TextEditingController(text: event?.notes ?? '');
   DateTime occurredAt = event?.occurredAt.toLocal() ?? DateTime.now();
   String source = event?.source ?? 'manual';
+  bool timeChanged = false;
   bool saving = false;
   final saved = await showModalBottomSheet<bool>(
     context: context,
@@ -366,19 +391,24 @@ Future<bool> showPortionEventSheet(
           [
             Text(
               missed
-                  ? 'Marca una salida programada que no dispensó comida. El cálculo descontará esas porciones esperadas.'
+                  ? 'Marca una salida programada que no dispensó comida. Usa la hora programada que falló; el cálculo descontará esas porciones esperadas.'
                   : 'Úsalo cuando agregues pepas manualmente, rellenes el plato o el comedero tenga una salida fuera de la programación.',
             ),
             const SizedBox(height: 16),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.schedule),
-              title: const Text('Hora'),
+              title: Text(missed ? 'Hora programada que falló' : 'Hora'),
               subtitle: Text(formatDateTime(occurredAt)),
               trailing: TextButton(
                 onPressed: () async {
                   final picked = await pickDateTime(context, occurredAt);
-                  if (picked != null) setSheetState(() => occurredAt = picked);
+                  if (picked != null) {
+                    setSheetState(() {
+                      occurredAt = picked;
+                      timeChanged = true;
+                    });
+                  }
                 },
                 child: const Text('Cambiar'),
               ),
@@ -404,8 +434,14 @@ Future<bool> showPortionEventSheet(
                   child: Text('No salió comida del comedero'),
                 ),
               ],
-              onChanged: (value) =>
-                  setSheetState(() => source = value ?? 'manual'),
+              onChanged: (value) => setSheetState(() {
+                source = value ?? 'manual';
+                if (!editing && source == 'missed' && !timeChanged) {
+                  occurredAt =
+                      mostRecentScheduledTime(schedules, DateTime.now()) ??
+                      occurredAt;
+                }
+              }),
             ),
             const SizedBox(height: 12),
             TextField(

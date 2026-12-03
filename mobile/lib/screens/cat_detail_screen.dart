@@ -154,8 +154,12 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     ),
                   ),
                   onPortionEvent: () => _run(
-                    () =>
-                        showPortionEventSheet(context, widget.api, widget.cat),
+                    () => showPortionEventSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                      schedules: data.schedules,
+                    ),
                   ),
                   onEditMeasurement: (measurement) => _run(
                     () => showBowlMeasurementSheet(
@@ -193,6 +197,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                       widget.api,
                       widget.cat,
                       event: event,
+                      schedules: data.schedules,
                     ),
                   ),
                   onDeletePortionEvent: (event) => _confirmDelete(
