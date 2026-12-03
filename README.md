@@ -34,7 +34,7 @@ docker-compose.yml
 - Manual/refill portion events outside the programmed schedule
 - Cat body weight over time
 - Health records for vaccines, surgeries/sterilization, medications, and deworming
-- Incidents/novelties such as vomiting, sleep changes, symptoms, food notes, health, appetite, behavior, or other notes
+- Incidents/novelties such as vomiting, behavior changes, symptoms, bathroom/secretion irregularities, health, appetite, food notes, or other notes
 - Missed feeder dispensing corrections using signed portion events
 - Daily/historical consumption calculations and charts
 
