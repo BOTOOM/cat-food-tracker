@@ -1,0 +1,805 @@
+import 'dart:math' as math;
+
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:table_calendar/table_calendar.dart';
+
+import '../api_client.dart';
+import '../forms.dart';
+import '../models.dart';
+import '../utils.dart';
+import 'home_screen.dart';
+
+class CatDetailScreen extends StatefulWidget {
+  final ApiClient api;
+  final Cat cat;
+
+  const CatDetailScreen({super.key, required this.api, required this.cat});
+
+  @override
+  State<CatDetailScreen> createState() => _CatDetailScreenState();
+}
+
+class _CatDetailScreenState extends State<CatDetailScreen> {
+  late Future<_DetailData> _dataFuture;
+  DateTime _focusedDay = DateTime.now();
+  DateTime _selectedDay = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  void _reload() {
+    setState(() {
+      _dataFuture = _load();
+    });
+  }
+
+  Future<_DetailData> _load() async {
+    final results = await Future.wait([
+      widget.api.catSummary(widget.cat.id),
+      widget.api.listBowlMeasurements(widget.cat.id),
+      widget.api.listFeedingSchedules(widget.cat.id),
+      widget.api.listPortionEvents(widget.cat.id),
+      widget.api.listCatWeights(widget.cat.id),
+      widget.api.listIncidents(catId: widget.cat.id),
+    ]);
+    return _DetailData(
+      summary: results[0] as CatSummary,
+      measurements: results[1] as List<BowlMeasurement>,
+      schedules: results[2] as List<FeedingSchedule>,
+      portionEvents: results[3] as List<PortionEvent>,
+      weights: results[4] as List<CatWeight>,
+      incidents: results[5] as List<Incident>,
+    );
+  }
+
+  Future<void> _run(Future<bool> Function() action) async {
+    if (await action()) _reload();
+  }
+
+  Future<void> _confirmDelete(
+    String label,
+    Future<void> Function() delete,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar registro'),
+        content: Text('¿Eliminar $label? Esta acción no se puede deshacer.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await delete();
+      _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('No se pudo eliminar: $error')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.cat.name),
+          bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(icon: Icon(Icons.restaurant_outlined), text: 'Comida'),
+              Tab(icon: Icon(Icons.schedule_outlined), text: 'Horarios'),
+              Tab(icon: Icon(Icons.monitor_weight_outlined), text: 'Peso'),
+              Tab(icon: Icon(Icons.event_note_outlined), text: 'Novedades'),
+            ],
+          ),
+        ),
+        body: FutureBuilder<_DetailData>(
+          future: _dataFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline, size: 48),
+                      const SizedBox(height: 12),
+                      Text(
+                        snapshot.error.toString(),
+                        textAlign: TextAlign.center,
+                      ),
+                      TextButton(
+                        onPressed: _reload,
+                        child: const Text('Reintentar'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            final data = snapshot.data!;
+            return TabBarView(
+              children: [
+                _FoodTab(
+                  cat: widget.cat,
+                  data: data,
+                  onMeasure: () => _run(
+                    () => showBowlMeasurementSheet(
+                      context,
+                      widget.api,
+                      widget.cat,
+                    ),
+                  ),
+                  onPortionEvent: () => _run(
+                    () =>
+                        showPortionEventSheet(context, widget.api, widget.cat),
+                  ),
+                  onDeleteMeasurement: (measurement) => _confirmDelete(
+                    'el pesaje del ${formatDateTime(measurement.measuredAt)}',
+                    () => widget.api.deleteBowlMeasurement(measurement.id),
+                  ),
+                ),
+                _SchedulesTab(
+                  data: data,
+                  onAdd: () => _run(
+                    () => showScheduleSheet(context, widget.api, widget.cat),
+                  ),
+                  onDelete: (schedule) => _confirmDelete(
+                    'el horario de las ${schedule.timeOfDay}',
+                    () => widget.api.deleteFeedingSchedule(schedule.id),
+                  ),
+                  onDeletePortionEvent: (event) => _confirmDelete(
+                    'el registro extra del ${formatDateTime(event.occurredAt)}',
+                    () => widget.api.deletePortionEvent(event.id),
+                  ),
+                ),
+                _WeightsTab(
+                  data: data,
+                  onAdd: () => _run(
+                    () => showCatWeightSheet(context, widget.api, widget.cat),
+                  ),
+                  onDelete: (weight) => _confirmDelete(
+                    'el peso del ${formatDateTime(weight.measuredAt)}',
+                    () => widget.api.deleteCatWeight(weight.id),
+                  ),
+                ),
+                _IncidentsTab(
+                  incidents: data.incidents,
+                  focusedDay: _focusedDay,
+                  selectedDay: _selectedDay,
+                  onDaySelected: (selected, focused) => setState(() {
+                    _selectedDay = selected;
+                    _focusedDay = focused;
+                  }),
+                  onAdd: () => _run(
+                    () => showIncidentSheet(context, widget.api, widget.cat),
+                  ),
+                  onDelete: (incident) => _confirmDelete(
+                    'la novedad "${incident.title}"',
+                    () => widget.api.deleteIncident(incident.id),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailData {
+  final CatSummary summary;
+  final List<BowlMeasurement> measurements;
+  final List<FeedingSchedule> schedules;
+  final List<PortionEvent> portionEvents;
+  final List<CatWeight> weights;
+  final List<Incident> incidents;
+
+  _DetailData({
+    required this.summary,
+    required this.measurements,
+    required this.schedules,
+    required this.portionEvents,
+    required this.weights,
+    required this.incidents,
+  });
+}
+
+class _FoodTab extends StatelessWidget {
+  final Cat cat;
+  final _DetailData data;
+  final VoidCallback onMeasure;
+  final VoidCallback onPortionEvent;
+  final void Function(BowlMeasurement measurement) onDeleteMeasurement;
+
+  const _FoodTab({
+    required this.cat,
+    required this.data,
+    required this.onMeasure,
+    required this.onPortionEvent,
+    required this.onDeleteMeasurement,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data.summary;
+    final latest = summary.latestMeasurement;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            MetricChip(
+              label: 'Comida actual',
+              value: latest == null
+                  ? 'Sin pesaje'
+                  : formatGrams(latest.foodWeightG),
+              icon: Icons.restaurant_outlined,
+            ),
+            MetricChip(
+              label: 'Promedio diario',
+              value: averageConsumptionLabel(summary),
+              icon: Icons.insights_outlined,
+            ),
+            MetricChip(
+              label: 'Programado/día',
+              value: formatGrams(summary.scheduledGramsPerDay),
+              icon: Icons.schedule_outlined,
+            ),
+            MetricChip(
+              label: 'Pronóstico mañana',
+              value: projectedFoodLabel(summary),
+              icon: Icons.online_prediction_outlined,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: onMeasure,
+                icon: const Icon(Icons.scale_outlined),
+                label: const Text('Pesar plato'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: onPortionEvent,
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Comida extra'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Consumo por día', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        ConsumptionChart(daily: summary.daily),
+        const SizedBox(height: 20),
+        Text(
+          'Cálculos entre pesajes',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (summary.intervals.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Haz al menos dos pesajes para calcular cuánto comió realmente.',
+              ),
+            ),
+          )
+        else
+          ...summary.intervals.reversed.map(
+            (interval) => Card(
+              child: ListTile(
+                leading: Icon(
+                  interval.anomalous
+                      ? Icons.warning_amber_outlined
+                      : Icons.check_circle_outline,
+                  color: interval.anomalous ? Colors.orange : Colors.green,
+                ),
+                title: Text(
+                  '${formatGrams(interval.consumedG)} comidos en ${interval.hours.toStringAsFixed(1)} h',
+                ),
+                subtitle: Text(
+                  '${formatDateTime(interval.startMeasuredAt)} → ${formatDateTime(interval.endMeasuredAt)}\nDispensado: ${formatGrams(interval.dispensedG)} · ${interval.scheduledPortions + interval.manualPortions} porciones',
+                ),
+                isThreeLine: true,
+              ),
+            ),
+          ),
+        const SizedBox(height: 20),
+        Text(
+          'Pesajes del plato',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (data.measurements.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Todavía no hay pesajes.'),
+            ),
+          )
+        else
+          ...data.measurements.map(
+            (measurement) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.scale_outlined),
+                title: Text(
+                  'Total ${formatGrams(measurement.totalWeightG)} · comida ${formatGrams(measurement.foodWeightG)}',
+                ),
+                subtitle: Text(
+                  '${formatDateTime(measurement.measuredAt)}${measurement.notes.isEmpty ? '' : '\n${measurement.notes}'}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDeleteMeasurement(measurement),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class ConsumptionChart extends StatelessWidget {
+  final List<DailyConsumption> daily;
+  const ConsumptionChart({super.key, required this.daily});
+
+  @override
+  Widget build(BuildContext context) {
+    final values = daily
+        .where((item) => item.consumedG >= 0 && item.consumedG.isFinite)
+        .toList();
+    if (values.length < 2) {
+      return const Card(
+        child: SizedBox(
+          height: 160,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'La gráfica aparecerá cuando haya suficientes pesajes.',
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final spots = [
+      for (var i = 0; i < values.length; i++)
+        FlSpot(i.toDouble(), values[i].consumedG),
+    ];
+    final maxValue = values.map((item) => item.consumedG).reduce(math.max);
+    final maxY = math.max(1.0, maxValue * 1.2);
+    final bottomInterval = values.length > 14 ? 2.0 : 1.0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 20, 16, 12),
+        child: SizedBox(
+          height: 190,
+          child: LineChart(
+            LineChartData(
+              minY: 0,
+              maxY: maxY,
+              gridData: const FlGridData(show: true),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    interval: bottomInterval,
+                    getTitlesWidget: (value, meta) {
+                      final index = value.toInt();
+                      if (index < 0 ||
+                          index >= values.length ||
+                          index % 2 != 0) {
+                        return const SizedBox.shrink();
+                      }
+                      final parts = values[index].date.split('-');
+                      return Text(
+                        parts.length == 3
+                            ? '${parts[2]}/${parts[1]}'
+                            : values[index].date,
+                        style: const TextStyle(fontSize: 10),
+                      );
+                    },
+                  ),
+                ),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 42,
+                    getTitlesWidget: (value, meta) => Text(
+                      '${value.toInt()}g',
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                  ),
+                ),
+              ),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: spots,
+                  isCurved: true,
+                  color: Theme.of(context).colorScheme.primary,
+                  barWidth: 3,
+                  dotData: const FlDotData(show: true),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    color: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SchedulesTab extends StatelessWidget {
+  final _DetailData data;
+  final VoidCallback onAdd;
+  final void Function(FeedingSchedule schedule) onDelete;
+  final void Function(PortionEvent event) onDeletePortionEvent;
+
+  const _SchedulesTab({
+    required this.data,
+    required this.onAdd,
+    required this.onDelete,
+    required this.onDeletePortionEvent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_alarm),
+          label: const Text('Agregar horario de dispensación'),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Programación del comedero',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (data.schedules.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Configura las horas y porciones que salen del comedero.',
+              ),
+            ),
+          )
+        else
+          ...data.schedules.map(
+            (schedule) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.alarm),
+                title: Text(
+                  '${schedule.timeOfDay} · ${schedule.portions} ${schedule.portions == 1 ? 'porción' : 'porciones'}',
+                ),
+                subtitle: Text(
+                  '${formatGrams(schedule.portionWeightG)} por porción · total ${formatGrams(schedule.portions * schedule.portionWeightG)}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDelete(schedule),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 20),
+        Text(
+          'Salidas manuales o extra',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (data.portionEvents.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No hay registros adicionales.'),
+            ),
+          )
+        else
+          ...data.portionEvents.map(
+            (event) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: Text(
+                  '${event.portions} ${event.portions == 1 ? 'porción' : 'porciones'} · ${formatGrams(event.portions * event.portionWeightG)}',
+                ),
+                subtitle: Text(
+                  '${formatDateTime(event.occurredAt)} · ${event.source}${event.notes.isEmpty ? '' : '\n${event.notes}'}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDeletePortionEvent(event),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _WeightsTab extends StatelessWidget {
+  final _DetailData data;
+  final VoidCallback onAdd;
+  final void Function(CatWeight weight) onDelete;
+
+  const _WeightsTab({
+    required this.data,
+    required this.onAdd,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ascending = data.weights.reversed.toList();
+    final weightValues = ascending
+        .map((weight) => weight.weightG / 1000)
+        .toList();
+    double? minY;
+    double? maxY;
+    if (weightValues.length >= 2) {
+      final minWeight = weightValues.reduce(math.min);
+      final maxWeight = weightValues.reduce(math.max);
+      final padding = math.max(0.2, (maxWeight - minWeight) * 0.15);
+      minY = math.max(0, minWeight - padding);
+      maxY = maxWeight + padding;
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.monitor_weight_outlined),
+          label: const Text('Registrar peso del gato'),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Evolución del peso',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (ascending.length < 2)
+          const Card(
+            child: SizedBox(
+              height: 150,
+              child: Center(
+                child: Text('Registra al menos dos pesos para ver la gráfica.'),
+              ),
+            ),
+          )
+        else
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 20, 16, 12),
+              child: SizedBox(
+                height: 190,
+                child: LineChart(
+                  LineChartData(
+                    minY: minY,
+                    maxY: maxY,
+                    gridData: const FlGridData(show: true),
+                    borderData: FlBorderData(show: false),
+                    titlesData: FlTitlesData(
+                      topTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
+                      rightTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          interval: 1,
+                          getTitlesWidget: (value, meta) {
+                            final index = value.toInt();
+                            if (index < 0 || index >= ascending.length) {
+                              return const SizedBox.shrink();
+                            }
+                            return Text(
+                              formatDate(ascending[index].measuredAt)
+                                  .substring(0, 5),
+                              style: const TextStyle(fontSize: 10),
+                            );
+                          },
+                        ),
+                      ),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 48,
+                          getTitlesWidget: (value, meta) => Text(
+                            value.toStringAsFixed(1),
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                        ),
+                      ),
+                    ),
+                    lineBarsData: [
+                      LineChartBarData(
+                        spots: [
+                          for (var i = 0; i < ascending.length; i++)
+                            FlSpot(i.toDouble(), ascending[i].weightG / 1000),
+                        ],
+                        isCurved: true,
+                        barWidth: 3,
+                        color: Theme.of(context).colorScheme.primary,
+                        dotData: const FlDotData(show: true),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 16),
+        ...data.weights.map(
+          (weight) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.monitor_weight_outlined),
+              title: Text(formatKgFromGrams(weight.weightG)),
+              subtitle: Text(
+                '${formatDateTime(weight.measuredAt)}${weight.notes.isEmpty ? '' : '\n${weight.notes}'}',
+              ),
+              trailing: IconButton(
+                tooltip: 'Eliminar',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => onDelete(weight),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _IncidentsTab extends StatelessWidget {
+  final List<Incident> incidents;
+  final DateTime focusedDay;
+  final DateTime selectedDay;
+  final void Function(DateTime selected, DateTime focused) onDaySelected;
+  final VoidCallback onAdd;
+  final void Function(Incident incident) onDelete;
+
+  const _IncidentsTab({
+    required this.incidents,
+    required this.focusedDay,
+    required this.selectedDay,
+    required this.onDaySelected,
+    required this.onAdd,
+    required this.onDelete,
+  });
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedIncidents = incidents
+        .where(
+          (incident) => _sameDay(incident.occurredAt.toLocal(), selectedDay),
+        )
+        .toList();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_alert),
+          label: const Text('Registrar novedad'),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: TableCalendar<Incident>(
+            firstDay: DateTime.now().subtract(const Duration(days: 365 * 5)),
+            lastDay: DateTime.now().add(const Duration(days: 365)),
+            focusedDay: focusedDay,
+            selectedDayPredicate: (day) => _sameDay(day, selectedDay),
+            onDaySelected: onDaySelected,
+            eventLoader: (day) => incidents
+                .where(
+                  (incident) => _sameDay(incident.occurredAt.toLocal(), day),
+                )
+                .toList(),
+            calendarStyle: const CalendarStyle(
+              markerDecoration: BoxDecoration(
+                color: Colors.orange,
+                shape: BoxShape.circle,
+              ),
+              todayDecoration: BoxDecoration(
+                color: Colors.teal,
+                shape: BoxShape.circle,
+              ),
+            ),
+            headerStyle: const HeaderStyle(formatButtonVisible: false),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Novedades del ${formatDate(selectedDay)}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (selectedIncidents.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No hay novedades en esta fecha.'),
+            ),
+          )
+        else
+          ...selectedIncidents.map(
+            (incident) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.event_note_outlined),
+                title: Text(incident.title),
+                subtitle: Text(
+                  '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
+                ),
+                isThreeLine: incident.notes.isNotEmpty,
+                trailing: IconButton(
+                  tooltip: 'Eliminar',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => onDelete(incident),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
