@@ -16,6 +16,10 @@ Go REST API backed by PostgreSQL. SQL migrations run automatically at startup an
 go run ./cmd/api
 ```
 
+## Database migrations
+
+Runtime migrations live in `internal/app/migrations/` and are embedded in the Go binary. Add future schema changes as a new sequentially numbered SQL file such as `0003_description.sql`; do not edit migrations already merged and applied. At startup the API applies pending files in order inside transactions and records them in `schema_migrations`.
+
 ## Test and build
 
 ```bash

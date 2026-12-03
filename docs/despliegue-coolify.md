@@ -206,12 +206,36 @@ Si conectaste el repo por URL pública o deploy key, Coolify puede no configurar
 4. En GitHub abre **Settings → Webhooks → Add webhook**.
 5. Pega la URL de Coolify, usa el mismo secreto, formato JSON y evento `push`.
 
-## 10. Actualizaciones y migraciones
+## 10. Flujo después del merge a `main`
 
-- Cada despliegue reconstruye la imagen desde `backend/Dockerfile`.
-- Al arrancar, la API aplica migraciones pendientes automáticamente.
-- Las migraciones ya aplicadas no se vuelven a ejecutar ni sobrescriben datos editados.
-- No necesitas entrar manualmente al contenedor para actualizar tablas.
+Cuando mergees el PR:
+
+1. Si creaste la aplicación de Coolify apuntando a la rama del PR, entra a **General** y cambia la rama configurada a `main`.
+2. Deja activo **Deploy on push (webhooks)** como se explica en la sección 9.
+3. El merge a `main` produce un push; Coolify descarga ese commit, construye `backend/Dockerfile` y crea un contenedor nuevo.
+4. Antes de abrir el puerto HTTP, el binario ejecuta `RunMigrations`.
+5. Las migraciones pendientes se aplican dentro de transacciones y se registran en la tabla `schema_migrations`.
+6. Si una migración falla, la API no levanta el servidor; revisa el error en los logs del despliegue antes de intentar usar la app.
+7. Cuando el contenedor quede arriba, verifica:
+
+```bash
+curl https://gatos-api.tudominio.com/health
+curl -H "Authorization: Bearer TOKEN_LARGO_GENERADO"   https://gatos-api.tudominio.com/api/cats
+```
+
+No necesitas ejecutar migraciones manualmente ni entrar al contenedor.
+
+## 11. Cómo se agregan migraciones futuras
+
+Para cualquier cambio futuro de base de datos:
+
+1. Crea un archivo nuevo en `backend/internal/app/migrations/`.
+2. Usa el siguiente número secuencial, por ejemplo `0003_mi_cambio.sql`.
+3. No edites archivos de migraciones ya mergeados y aplicados.
+4. Haz commit y merge normalmente.
+5. Coolify desplegará el nuevo commit y la API aplicará solo ese archivo pendiente durante el arranque.
+
+Las migraciones ya aplicadas no se vuelven a ejecutar ni sobrescriben datos editados.
 
 ## Problemas frecuentes
 
