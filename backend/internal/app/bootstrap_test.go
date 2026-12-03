@@ -41,3 +41,13 @@ func TestScramSHA256VerifierWithSalt(t *testing.T) {
 		t.Fatalf("unexpected verifier\n got: %s\nwant: %s", got, want)
 	}
 }
+
+func TestNormalizeSCRAMPassword(t *testing.T) {
+	if got := normalizeSCRAMPassword("\uff21bc"); got != "Abc" {
+		t.Fatalf("expected NFKC normalization, got %q", got)
+	}
+	raw := string([]byte{0xff, 0xfe})
+	if got := normalizeSCRAMPassword(raw); got != raw {
+		t.Fatalf("expected invalid UTF-8 to remain raw, got %q", got)
+	}
+}

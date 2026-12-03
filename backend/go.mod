@@ -4,6 +4,7 @@ go 1.23
 
 require (
 	github.com/jackc/pgx/v5 v5.7.2
+	github.com/xdg-go/stringprep v1.0.4
 	golang.org/x/crypto v0.31.0
 )
 

@@ -8,8 +8,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/xdg-go/stringprep"
 	"golang.org/x/crypto/pbkdf2"
 )
 
@@ -113,6 +115,19 @@ func BootstrapDatabase(ctx context.Context, adminURL, databaseURL string) (Datab
 	return result, nil
 }
 
+// PostgreSQL applies SASLprep when the password is valid UTF-8 and the
+// profile accepts it; otherwise it deliberately falls back to the raw bytes.
+func normalizeSCRAMPassword(password string) string {
+	if !utf8.ValidString(password) {
+		return password
+	}
+	normalized, err := stringprep.SASLprep.Prepare(password)
+	if err != nil {
+		return password
+	}
+	return normalized
+}
+
 func scramSHA256Verifier(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -122,7 +137,8 @@ func scramSHA256Verifier(password string) (string, error) {
 }
 
 func scramSHA256VerifierWithSalt(password string, salt []byte, iterations int) string {
-	saltedPassword := pbkdf2.Key([]byte(password), salt, iterations, 32, sha256.New)
+	normalizedPassword := normalizeSCRAMPassword(password)
+	saltedPassword := pbkdf2.Key([]byte(normalizedPassword), salt, iterations, 32, sha256.New)
 	clientKey := hmacSHA256(saltedPassword, []byte("Client Key"))
 	storedKey := sha256.Sum256(clientKey)
 	serverKey := hmacSHA256(saltedPassword, []byte("Server Key"))
