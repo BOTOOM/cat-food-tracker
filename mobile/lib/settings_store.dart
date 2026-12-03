@@ -10,12 +10,10 @@ class AppSettings {
 class SettingsStore {
   static const baseUrlKey = 'api_base_url';
   static const tokenKey = 'api_token';
-  static const emulatorDefaultUrl = 'http://10.0.2.2:8080';
-
   Future<AppSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
     return AppSettings(
-      baseUrl: prefs.getString(baseUrlKey) ?? emulatorDefaultUrl,
+      baseUrl: prefs.getString(baseUrlKey) ?? '',
       token: prefs.getString(tokenKey) ?? '',
     );
   }

@@ -1,5 +1,7 @@
 import 'package:cat_food_tracker/models.dart';
 import 'package:cat_food_tracker/screens/cat_detail_screen.dart';
+import 'package:cat_food_tracker/screens/settings_screen.dart';
+import 'package:cat_food_tracker/settings_store.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,25 @@ void main() {
 
     expect(summary.scheduledPortionsPerDay, 2);
     expect(summary.daily.single.consumedG, 18.5);
+  });
+
+  testWidgets('settings rejects cleartext HTTP backend URLs', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          settings: AppSettings(baseUrl: '', token: ''),
+        ),
+      ),
+    );
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      'http://192.168.1.10:8080',
+    );
+    await tester.tap(find.text('Guardar configuración'));
+    await tester.pump();
+
+    expect(find.textContaining('URL HTTPS válida'), findsOneWidget);
   });
 
   testWidgets('consumption chart handles zero and repeated values', (

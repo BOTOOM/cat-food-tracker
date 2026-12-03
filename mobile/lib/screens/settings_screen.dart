@@ -14,6 +14,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _baseUrlController;
   late final TextEditingController _tokenController;
   bool _obscureToken = true;
+  String? _baseUrlError;
 
   @override
   void initState() {
@@ -36,18 +37,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text('Conexión al servidor', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            'Conexión al servidor',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: 8),
-          const Text('Usa la URL de tu servidor cuando instales la app en el celular. El valor por defecto apunta al emulador de Android.'),
+          const Text(
+            'Usa la URL HTTPS de tu servidor cuando instales la app en el celular.',
+          ),
           const SizedBox(height: 20),
           TextField(
             controller: _baseUrlController,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'URL del backend',
               hintText: 'https://gatos.tudominio.com',
-              prefixIcon: Icon(Icons.cloud_outlined),
-              border: OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.cloud_outlined),
+              border: const OutlineInputBorder(),
+              errorText: _baseUrlError,
             ),
           ),
           const SizedBox(height: 16),
@@ -60,7 +67,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               prefixIcon: const Icon(Icons.key_outlined),
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
-                icon: Icon(_obscureToken ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                icon: Icon(
+                  _obscureToken
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
                 onPressed: () => setState(() => _obscureToken = !_obscureToken),
               ),
             ),
@@ -68,10 +79,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () {
-              Navigator.of(context).pop(AppSettings(
-                baseUrl: _baseUrlController.text.trim(),
-                token: _tokenController.text.trim(),
-              ));
+              final baseUrl = _baseUrlController.text.trim();
+              final uri = Uri.tryParse(baseUrl);
+              if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+                setState(
+                  () => _baseUrlError = 'Ingresa una URL HTTPS válida, por ejemplo https://gatos.tudominio.com',
+                );
+                return;
+              }
+              Navigator.of(context).pop(
+                AppSettings(
+                  baseUrl: baseUrl,
+                  token: _tokenController.text.trim(),
+                ),
+              );
             },
             icon: const Icon(Icons.save_outlined),
             label: const Text('Guardar configuración'),

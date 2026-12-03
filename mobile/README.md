@@ -9,7 +9,7 @@ flutter pub get
 flutter run
 ```
 
-Configure the backend URL and bearer token in the in-app settings screen. On an Android emulator, `http://10.0.2.2:8080` points to a backend running on the host machine.
+Configure the HTTPS backend URL and bearer token in the in-app settings screen. The app does not allow cleartext HTTP because the bearer token is sent with every request.
 
 ## Checks
 
