@@ -3,7 +3,7 @@ services:
     build: ./backend
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${API_BIND_IP:-127.0.0.1}:${API_PORT:-8080}:8080"
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       API_TOKEN: ${API_TOKEN:?Set API_TOKEN in .env}

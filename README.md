@@ -111,10 +111,10 @@ flutter run
 
 In the app's settings screen configure:
 
-- **Backend URL:** the server URL reachable from the phone, for example `https://your-domain.example` or `http://SERVER_IP:8080`
+- **Backend URL:** the HTTPS server URL reachable from the phone, for example `https://gatos-api.your-domain.example`
 - **Private token:** the same `API_TOKEN` configured on the backend
 
-For an Android emulator on the same machine as the backend, the default `http://10.0.2.2:8080` works. A physical phone must use the server IP/domain instead. HTTP cleartext is enabled so the app can reach a private LAN server, but HTTPS behind a reverse proxy is recommended because the bearer token is sent with every request.
+The Android app requires HTTPS because the bearer token is sent with every request. For VPS deployment with Coolify TLS, follow [docs/despliegue-coolify.md](docs/despliegue-coolify.md).
 
 Build an APK:
 
