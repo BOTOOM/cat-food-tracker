@@ -299,6 +299,9 @@ func attributeConsumption(start, end, availabilityStart time.Time, consumed floa
 	if availabilityStart.Before(start) {
 		availabilityStart = start
 	}
+	if !end.After(availabilityStart) {
+		return result
+	}
 	result[availabilityStart.In(location).Format("2006-01-02")] = consumed
 	return result
 }

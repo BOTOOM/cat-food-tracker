@@ -75,6 +75,18 @@ func TestEmptyBowlConsumptionStartsAtFirstFoodDate(t *testing.T) {
 	}
 }
 
+func TestConsumptionAtFirstFoodBoundaryStaysUnknown(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, end, 10, location)
+
+	if len(attributed) != 0 {
+		t.Fatalf("expected no consumption before food was available, got %#v", attributed)
+	}
+}
+
 func TestScheduledPortionsAcrossSkippedLocalDay(t *testing.T) {
 	location, err := time.LoadLocation("Pacific/Apia")
 	if err != nil {
