@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
@@ -9,6 +7,7 @@ import '../pet_style.dart';
 import '../utils.dart';
 import 'cat_detail_screen.dart';
 import 'cat_form_screen.dart';
+import '../widgets/weekly_consumption_bars.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiClient api;
@@ -149,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () => _openDetail(cat),
                   onEdit: () => _openCatForm(cat),
                   onQuickMeasure: () async {
-                    final saved = await showCatWeightSheet(
+                    final saved = await showBowlMeasurementSheet(
                       context,
                       widget.api,
                       cat,
@@ -447,134 +446,6 @@ class _CatCardState extends State<CatCard> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class WeeklyConsumptionBars extends StatelessWidget {
-  final List<DailyConsumption> daily;
-
-  const WeeklyConsumptionBars({super.key, required this.daily});
-
-  String _key(DateTime value) =>
-      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final monday = today.subtract(Duration(days: today.weekday - 1));
-    final byDate = {for (final item in daily) item.date: item};
-    final values = List<double?>.generate(7, (index) {
-      final item = byDate[_key(monday.add(Duration(days: index)))];
-      if (item == null || item.consumedG < 0 || item.measurements == 0) {
-        return null;
-      }
-      return item.consumedG;
-    });
-    final maxValue = values.whereType<double>().fold<double>(
-      0,
-      (max, value) => math.max(max, value),
-    );
-    const labels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Comida semanal', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 142,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (var index = 0; index < 7; index++)
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      SizedBox(
-                        height: 20,
-                        child: Text(
-                          values[index] == null
-                              ? ''
-                              : formatGrams(values[index]!),
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Container(
-                        width: 34,
-                        height: values[index] == null
-                            ? 5
-                            : math.max(
-                                12.0,
-                                82 * values[index]! / math.max(maxValue, 1),
-                              ),
-                        decoration: BoxDecoration(
-                          color: values[index] == null
-                              ? PetColors.sand
-                              : index + 1 > today.weekday
-                              ? PetColors.sand
-                              : PetColors.coral.withValues(
-                                  alpha: index + 1 == today.weekday ? 1 : .72,
-                                ),
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(8),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Container(height: 1, color: const Color(0xFFD8C6B4)),
-                      const SizedBox(height: 5),
-                      Text(
-                        labels[index],
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class MetricChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-
-  const MetricChip({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 17),
-          const SizedBox(width: 6),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: Theme.of(context).textTheme.labelSmall),
-              Text(value, style: Theme.of(context).textTheme.labelLarge),
-            ],
-          ),
-        ],
       ),
     );
   }

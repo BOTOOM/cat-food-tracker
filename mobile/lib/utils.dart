@@ -46,7 +46,9 @@ String incidentTypeLabel(String type) {
     case 'health':
       return 'Salud';
     case 'behavior':
-      return 'Comportamiento';
+      return 'Cambio de comportamiento';
+    case 'bathroom':
+      return 'Baño';
     case 'appetite':
       return 'Apetito';
     case 'sleep':

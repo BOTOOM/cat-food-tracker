@@ -938,7 +938,9 @@ String defaultIncidentTitle(String type) {
     case 'appetite':
       return 'Cambio de apetito';
     case 'behavior':
-      return 'Comportamiento';
+      return 'Cambio de comportamiento';
+    case 'bathroom':
+      return 'Baño';
     case 'other':
       return 'Novedad';
     default:
@@ -987,8 +989,9 @@ Future<bool> showIncidentSheet(
               DropdownMenuItem(value: 'appetite', child: Text('Apetito')),
               DropdownMenuItem(
                 value: 'behavior',
-                child: Text('Comportamiento'),
+                child: Text('Cambio de comportamiento'),
               ),
+              DropdownMenuItem(value: 'bathroom', child: Text('Baño')),
               DropdownMenuItem(value: 'other', child: Text('Otro')),
             ],
             onChanged: (value) => setSheetState(() {
