@@ -141,6 +141,7 @@ Each measurement defaults to the current time in the app, but the user can chang
 
 The summary endpoint also calculates:
 
+- daily chart consumption by assigning each full measurement interval to the local date when that interval started, without splitting it at midnight; a normal afternoon-to-afternoon reading measured today is therefore shown as yesterday's last-24-hour consumption
 - configured portions per day
 - configured grams per day
 - average daily consumption from valid measurement intervals

@@ -89,23 +89,29 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 			coverageDays += hours / 24
 		}
 		if hours > 0 {
-			visibleConsumed := consumed
-			availabilityStart := start.MeasuredAt
-			if start.FoodWeightG <= 0 && visibleConsumed > 0 {
+			// Daily readings answer "how much was eaten in the last day?" rather
+			// than calendar-day accounting. Attribute the whole interval to the
+			// day it started; for a normal afternoon-to-afternoon reading that is
+			// yesterday, even when the interval crosses midnight.
+			attributionStart := start.MeasuredAt
+			includeConsumption := true
+			if start.FoodWeightG <= 0 && consumed > 0 {
 				if firstFood := firstPortionEventTime(schedules, manualEvents, start.MeasuredAt, end.MeasuredAt, s.location); firstFood != nil {
-					availabilityStart = *firstFood
+					attributionStart = *firstFood
 				} else {
-					visibleConsumed = 0
+					includeConsumption = false
 				}
 			}
-			for dateKey, consumedOnDate := range distributeConsumption(start.MeasuredAt, end.MeasuredAt, availabilityStart, visibleConsumed, s.location) {
-				daily := dailyByDate[dateKey]
-				if daily == nil {
-					daily = &DailyConsumption{Date: dateKey}
-					dailyByDate[dateKey] = daily
+			if includeConsumption {
+				for dateKey, consumedOnDate := range attributeConsumption(start.MeasuredAt, end.MeasuredAt, attributionStart, consumed, s.location) {
+					daily := dailyByDate[dateKey]
+					if daily == nil {
+						daily = &DailyConsumption{Date: dateKey}
+						dailyByDate[dateKey] = daily
+					}
+					daily.ConsumedG += consumedOnDate
+					daily.Measurements++
 				}
-				daily.ConsumedG += consumedOnDate
-				daily.Measurements++
 			}
 		}
 		for dateKey, item := range scheduledByDate {
@@ -285,7 +291,7 @@ func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, 
 	return byDate
 }
 
-func distributeConsumption(start, end, availabilityStart time.Time, consumed float64, location *time.Location) map[string]float64 {
+func attributeConsumption(start, end, availabilityStart time.Time, consumed float64, location *time.Location) map[string]float64 {
 	result := make(map[string]float64)
 	if consumed < 0 || !end.After(start) {
 		return result
@@ -293,50 +299,8 @@ func distributeConsumption(start, end, availabilityStart time.Time, consumed flo
 	if availabilityStart.Before(start) {
 		availabilityStart = start
 	}
-	if !end.After(availabilityStart) {
-		return result
-	}
-	distributionHours := end.Sub(availabilityStart).Hours()
-	if distributionHours <= 0 {
-		return result
-	}
-	for cursor := availabilityStart; cursor.Before(end); {
-		nextBoundary, ok := nextLocalDateTransition(cursor, location)
-		segmentEnd := end
-		if ok && nextBoundary.Before(segmentEnd) {
-			segmentEnd = nextBoundary
-		}
-		if !segmentEnd.After(cursor) {
-			break
-		}
-		fraction := segmentEnd.Sub(cursor).Hours() / distributionHours
-		result[cursor.In(location).Format("2006-01-02")] += consumed * fraction
-		cursor = segmentEnd
-	}
+	result[availabilityStart.In(location).Format("2006-01-02")] = consumed
 	return result
-}
-
-func nextLocalDateTransition(instant time.Time, location *time.Location) (time.Time, bool) {
-	startDate := instant.In(location).Format("2006-01-02")
-	probe := instant
-	for range 14 {
-		probe = probe.Add(6 * time.Hour)
-		if probe.In(location).Format("2006-01-02") == startDate {
-			continue
-		}
-		low := instant
-		high := probe
-		for high.Sub(low) > time.Nanosecond {
-			midpoint := low.Add(high.Sub(low) / 2)
-			if midpoint.In(location).Format("2006-01-02") == startDate {
-				low = midpoint
-			} else {
-				high = midpoint
-			}
-		}
-		return high, true
-	}
-	return time.Time{}, false
 }
 
 func missedGramsAt(events []PortionEvent, scheduledAt time.Time) float64 {

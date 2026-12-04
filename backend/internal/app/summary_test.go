@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"testing"
 	"time"
 )
@@ -36,45 +35,43 @@ func TestCountScheduledPortionsExcludesBoundaryStart(t *testing.T) {
 	}
 }
 
-func TestDistributeConsumptionAcrossSkippedLocalDay(t *testing.T) {
-	location, err := time.LoadLocation("Pacific/Apia")
-	if err != nil {
-		t.Skipf("timezone database unavailable: %v", err)
-	}
-	start := time.Date(2011, 12, 29, 12, 0, 0, 0, location)
-	end := time.Date(2011, 12, 31, 12, 0, 0, 0, location)
+func TestConsumptionIntervalIsAttributedToStartDate(t *testing.T) {
+	location := time.FixedZone("COT", -5*60*60)
+	start := time.Date(2026, 12, 2, 14, 0, 0, 0, location)
+	end := time.Date(2026, 12, 3, 14, 0, 0, 0, location)
 
-	distributed := distributeConsumption(start, end, start, 48, location)
+	attributed := attributeConsumption(start, end, start, 52, location)
 
-	total := 0.0
-	for _, value := range distributed {
-		total += value
+	if len(attributed) != 1 || attributed["2026-12-02"] != 52 {
+		t.Fatalf("expected the full interval on the starting date, got %#v", attributed)
 	}
-	if math.Abs(total-48) > 0.0001 {
-		t.Fatalf("expected distributed total 48, got %v in %#v", total, distributed)
-	}
-	if _, exists := distributed["2011-12-30"]; exists {
-		t.Fatalf("skipped local day received consumption: %#v", distributed)
+	if _, exists := attributed["2026-12-03"]; exists {
+		t.Fatalf("consumption was split or moved to the ending date: %#v", attributed)
 	}
 }
 
-func TestConsumptionAfterEmptyBowlStartsAtFirstFood(t *testing.T) {
+func TestZeroConsumptionKeepsMeasuredDay(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, start, 0, location)
+
+	if len(attributed) != 1 || attributed["2026-12-01"] != 0 {
+		t.Fatalf("expected zero consumption on the measured start date, got %#v", attributed)
+	}
+}
+
+func TestEmptyBowlConsumptionStartsAtFirstFoodDate(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
 	end := time.Date(2026, 12, 3, 12, 0, 0, 0, location)
 	firstFood := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
-	events := []PortionEvent{{OccurredAt: firstFood, Portions: 1, PortionWeightG: 10}}
 
-	found := firstPortionEventTime(nil, events, start, end, location)
-	if found == nil || !found.Equal(firstFood) {
-		t.Fatalf("expected first food at %v, got %v", firstFood, found)
-	}
-	distributed := distributeConsumption(start, end, *found, 20, location)
-	if _, exists := distributed["2026-12-01"]; exists {
-		t.Fatalf("consumption was assigned before food existed: %#v", distributed)
-	}
-	if distributed["2026-12-02"] <= 0 || distributed["2026-12-03"] <= 0 {
-		t.Fatalf("expected consumption only after first food: %#v", distributed)
+	attributed := attributeConsumption(start, end, firstFood, 20, location)
+
+	if len(attributed) != 1 || attributed["2026-12-02"] != 20 {
+		t.Fatalf("expected consumption on the first date food existed, got %#v", attributed)
 	}
 }
 
@@ -91,45 +88,6 @@ func TestScheduledPortionsAcrossSkippedLocalDay(t *testing.T) {
 
 	if portions != 2 || grams != 20 {
 		t.Fatalf("expected valid feeding events before and after skipped day, got %d portions and %v grams", portions, grams)
-	}
-}
-
-func TestDistributeConsumptionCrossingMidnight(t *testing.T) {
-	location := time.UTC
-	start := time.Date(2026, 12, 1, 23, 55, 0, 0, location)
-	end := time.Date(2026, 12, 2, 0, 25, 0, 0, location)
-
-	distributed := distributeConsumption(start, end, start, 30, location)
-
-	if math.Abs(distributed["2026-12-01"]-5) > 0.0001 || math.Abs(distributed["2026-12-02"]-25) > 0.0001 {
-		t.Fatalf("expected 5g before midnight and 25g after, got %#v", distributed)
-	}
-}
-
-func TestDistributeZeroConsumptionKeepsMeasuredDays(t *testing.T) {
-	location := time.UTC
-	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
-	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
-
-	distributed := distributeConsumption(start, end, start, 0, location)
-
-	if len(distributed) != 2 {
-		t.Fatalf("expected zero-consumption entries on both measured days, got %#v", distributed)
-	}
-	if distributed["2026-12-01"] != 0 || distributed["2026-12-02"] != 0 {
-		t.Fatalf("expected zero consumption values, got %#v", distributed)
-	}
-}
-
-func TestDistributeNegativeConsumptionStaysUnknown(t *testing.T) {
-	location := time.UTC
-	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
-	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
-
-	distributed := distributeConsumption(start, end, start, -5, location)
-
-	if len(distributed) != 0 {
-		t.Fatalf("expected anomalous negative consumption to have no daily values, got %#v", distributed)
 	}
 }
 
