@@ -312,6 +312,14 @@ func (s *Server) handleUpdateFeedingSchedule(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer tx.Rollback(r.Context())
+	var lockedID int64
+	if err := tx.QueryRow(r.Context(), `SELECT id FROM feeding_schedules WHERE id = $1 FOR UPDATE`, id).Scan(&lockedID); errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "schedule not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE feeding_schedule_versions SET effective_to = now()
 		WHERE schedule_id = $1 AND effective_to IS NULL
@@ -358,6 +366,14 @@ func (s *Server) handleDeleteFeedingSchedule(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer tx.Rollback(r.Context())
+	var lockedID int64
+	if err := tx.QueryRow(r.Context(), `SELECT id FROM feeding_schedules WHERE id = $1 FOR UPDATE`, id).Scan(&lockedID); errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "schedule not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE feeding_schedule_versions SET effective_to = now()
 		WHERE schedule_id = $1 AND effective_to IS NULL
