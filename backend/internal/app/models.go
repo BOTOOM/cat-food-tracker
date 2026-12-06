@@ -38,6 +38,19 @@ type FeedingSchedule struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+type FeedingScheduleVersion struct {
+	ID             int64      `json:"id"`
+	ScheduleID     int64      `json:"schedule_id"`
+	CatID          int64      `json:"cat_id"`
+	TimeOfDay      string     `json:"time_of_day"`
+	Portions       int        `json:"portions"`
+	PortionWeightG float64    `json:"portion_weight_g"`
+	Active         bool       `json:"active"`
+	EffectiveFrom  time.Time  `json:"effective_from"`
+	EffectiveTo    *time.Time `json:"effective_to"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
 type FeedingScheduleInput struct {
 	TimeOfDay      string  `json:"time_of_day"`
 	Portions       int     `json:"portions"`

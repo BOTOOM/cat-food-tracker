@@ -35,6 +35,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/cats/{id}", s.handleArchiveCat)
 
 	mux.HandleFunc("GET /api/cats/{id}/feeding-schedules", s.handleListFeedingSchedules)
+	mux.HandleFunc("GET /api/cats/{id}/feeding-schedule-versions", s.handleListFeedingScheduleVersions)
 	mux.HandleFunc("POST /api/cats/{id}/feeding-schedules", s.handleCreateFeedingSchedule)
 	mux.HandleFunc("PUT /api/feeding-schedules/{id}", s.handleUpdateFeedingSchedule)
 	mux.HandleFunc("DELETE /api/feeding-schedules/{id}", s.handleDeleteFeedingSchedule)

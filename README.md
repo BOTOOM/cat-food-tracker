@@ -153,7 +153,7 @@ latest food weight + scheduled grams per day - average consumed grams per day
 
 The daily average and projection only appear after valid measurement intervals cover at least 19.2 hours (80% of a day). This avoids treating a short post-feeding gap as representative of a full day. If the projection is negative, the app shows zero remaining food plus the estimated missing grams.
 
-Current limitation: historical calculations use the currently active feeder schedule. If the schedule changes, past intervals are not versioned yet. Manual extra/refill events are stored separately and are included.
+Historical calculations use feeding-schedule versions. Creating, editing, deactivating, or deleting a schedule closes the previous version at that moment and applies the new configuration only from then forward. Manual extra/refill events are stored separately and are included.
 
 ## Main API endpoints
 
@@ -164,6 +164,7 @@ All endpoints except `/health` require `Authorization: Bearer <API_TOKEN>`.
 - `GET/POST /api/cats/{id}/bowl-measurements`
 - `PUT/DELETE /api/bowl-measurements/{id}`
 - `GET/POST /api/cats/{id}/feeding-schedules`
+- `GET /api/cats/{id}/feeding-schedule-versions`
 - `PUT/DELETE /api/feeding-schedules/{id}`
 - `GET/POST /api/cats/{id}/portion-events`
 - `PUT/DELETE /api/portion-events/{id}`

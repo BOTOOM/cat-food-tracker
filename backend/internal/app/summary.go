@@ -33,7 +33,12 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	schedules, err := s.activeSchedules(r, catID)
+	currentSchedules, err := s.activeSchedules(r, catID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	scheduleVersions, err := s.scheduleVersionsBetween(r, catID, from, to)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -52,7 +57,7 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i+1 < len(measurements); i++ {
 		start := measurements[i]
 		end := measurements[i+1]
-		scheduledByDate := scheduledPortionsByDate(schedules, start.MeasuredAt, end.MeasuredAt, s.location)
+		scheduledByDate := scheduledPortionsByDate(scheduleVersions, start.MeasuredAt, end.MeasuredAt, s.location)
 		scheduledPortions, scheduledGrams := sumPortionTotals(scheduledByDate)
 		manualByDate := make(map[string]portionTotals)
 		manualPortions := 0
@@ -96,7 +101,7 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 			attributionStart := start.MeasuredAt
 			includeConsumption := true
 			if start.FoodWeightG <= 0 && consumed > 0 {
-				if firstFood := firstPortionEventTime(schedules, manualEvents, start.MeasuredAt, end.MeasuredAt, s.location); firstFood != nil {
+				if firstFood := firstPortionEventTime(scheduleVersions, manualEvents, start.MeasuredAt, end.MeasuredAt, s.location); firstFood != nil {
 					attributionStart = *firstFood
 				} else {
 					includeConsumption = false
@@ -144,7 +149,7 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	scheduledPortionsPerDay := 0
 	scheduledGramsPerDay := 0.0
-	for _, schedule := range schedules {
+	for _, schedule := range currentSchedules {
 		scheduledPortionsPerDay += schedule.Portions
 		scheduledGramsPerDay += float64(schedule.Portions) * schedule.PortionWeightG
 	}
@@ -251,7 +256,33 @@ func (s *Server) latestBowlMeasurement(r *http.Request, catID int64) (*BowlMeasu
 	return &measurement, nil
 }
 
-func countScheduledPortions(schedules []FeedingSchedule, start, end time.Time, location *time.Location) (int, float64) {
+func scheduleVersionApplies(schedule FeedingScheduleVersion, instant time.Time) bool {
+	return schedule.Active && !schedule.EffectiveFrom.After(instant) && (schedule.EffectiveTo == nil || instant.Before(*schedule.EffectiveTo))
+}
+
+func (s *Server) scheduleVersionsBetween(r *http.Request, catID int64, from, to time.Time) ([]FeedingScheduleVersion, error) {
+	rows, err := s.db.Query(r.Context(), `
+		SELECT id, schedule_id, cat_id, time_of_day::text, portions, portion_weight_g, active, effective_from, effective_to, created_at
+		FROM feeding_schedule_versions
+		WHERE cat_id = $1 AND effective_from <= $3 AND (effective_to IS NULL OR effective_to > $2)
+		ORDER BY effective_from ASC
+	`, catID, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	versions := make([]FeedingScheduleVersion, 0)
+	for rows.Next() {
+		var version FeedingScheduleVersion
+		if err := rows.Scan(&version.ID, &version.ScheduleID, &version.CatID, &version.TimeOfDay, &version.Portions, &version.PortionWeightG, &version.Active, &version.EffectiveFrom, &version.EffectiveTo, &version.CreatedAt); err != nil {
+			return nil, err
+		}
+		versions = append(versions, version)
+	}
+	return versions, rows.Err()
+}
+
+func countScheduledPortions(schedules []FeedingScheduleVersion, start, end time.Time, location *time.Location) (int, float64) {
 	return sumPortionTotals(scheduledPortionsByDate(schedules, start, end, location))
 }
 
@@ -265,7 +296,7 @@ func sumPortionTotals(byDate map[string]portionTotals) (int, float64) {
 	return portions, grams
 }
 
-func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, location *time.Location) map[string]portionTotals {
+func scheduledPortionsByDate(schedules []FeedingScheduleVersion, start, end time.Time, location *time.Location) map[string]portionTotals {
 	byDate := make(map[string]portionTotals)
 	forEachLocalDate(start, end, location, func(year int, month time.Month, day int) {
 		for _, schedule := range schedules {
@@ -275,6 +306,9 @@ func scheduledPortionsByDate(schedules []FeedingSchedule, start, end time.Time, 
 			}
 			parsed, _ := time.Parse("15:04", normalized)
 			eventAt := time.Date(year, month, day, parsed.Hour(), parsed.Minute(), 0, 0, location)
+			if !scheduleVersionApplies(schedule, eventAt) {
+				continue
+			}
 			eventYear, eventMonth, eventDay := eventAt.Date()
 			if eventYear != year || eventMonth != month || eventDay != day {
 				continue
@@ -320,7 +354,7 @@ func missedGramsAt(events []PortionEvent, scheduledAt time.Time) float64 {
 	return missed
 }
 
-func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEvent, start, end time.Time, location *time.Location) *time.Time {
+func firstPortionEventTime(schedules []FeedingScheduleVersion, manualEvents []PortionEvent, start, end time.Time, location *time.Location) *time.Time {
 	var first *time.Time
 	consider := func(candidate time.Time) {
 		if candidate.Before(start) || candidate.After(end) {
@@ -348,6 +382,9 @@ func firstPortionEventTime(schedules []FeedingSchedule, manualEvents []PortionEv
 			}
 			parsed, _ := time.Parse("15:04", normalized)
 			eventAt := time.Date(year, month, day, parsed.Hour(), parsed.Minute(), 0, 0, location)
+			if !scheduleVersionApplies(schedule, eventAt) {
+				continue
+			}
 			eventYear, eventMonth, eventDay := eventAt.Date()
 			if eventYear == year && eventMonth == month && eventDay == day {
 				scheduledGramsByMinute[eventAt] += float64(schedule.Portions) * schedule.PortionWeightG
