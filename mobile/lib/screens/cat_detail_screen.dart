@@ -43,6 +43,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       widget.api.catSummary(widget.cat.id),
       widget.api.listBowlMeasurements(widget.cat.id),
       widget.api.listFeedingSchedules(widget.cat.id),
+      widget.api.listFeedingScheduleVersions(widget.cat.id),
       widget.api.listPortionEvents(widget.cat.id),
       widget.api.listCatWeights(widget.cat.id),
       widget.api.listIncidents(catId: widget.cat.id),
@@ -52,10 +53,11 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       summary: results[0] as CatSummary,
       measurements: results[1] as List<BowlMeasurement>,
       schedules: results[2] as List<FeedingSchedule>,
-      portionEvents: results[3] as List<PortionEvent>,
-      weights: results[4] as List<CatWeight>,
-      incidents: results[5] as List<Incident>,
-      healthRecords: results[6] as List<HealthRecord>,
+      scheduleVersions: results[3] as List<FeedingScheduleVersion>,
+      portionEvents: results[4] as List<PortionEvent>,
+      weights: results[5] as List<CatWeight>,
+      incidents: results[6] as List<Incident>,
+      healthRecords: results[7] as List<HealthRecord>,
     );
   }
 
@@ -205,6 +207,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                       widget.api,
                       widget.cat,
                       schedules: data.schedules,
+                      scheduleVersions: data.scheduleVersions,
                     ),
                   ),
                   onEditMeasurement: (measurement) => _run(
@@ -244,6 +247,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                       widget.cat,
                       event: event,
                       schedules: data.schedules,
+                      scheduleVersions: data.scheduleVersions,
                     ),
                   ),
                   onDeletePortionEvent: (event) => _confirmDelete(
@@ -328,6 +332,7 @@ class _DetailData {
   final CatSummary summary;
   final List<BowlMeasurement> measurements;
   final List<FeedingSchedule> schedules;
+  final List<FeedingScheduleVersion> scheduleVersions;
   final List<PortionEvent> portionEvents;
   final List<CatWeight> weights;
   final List<Incident> incidents;
@@ -337,6 +342,7 @@ class _DetailData {
     required this.summary,
     required this.measurements,
     required this.schedules,
+    required this.scheduleVersions,
     required this.portionEvents,
     required this.weights,
     required this.incidents,

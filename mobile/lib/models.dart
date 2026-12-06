@@ -88,6 +88,36 @@ class FeedingSchedule {
       );
 }
 
+class FeedingScheduleVersion {
+  final int scheduleId;
+  final String timeOfDay;
+  final bool active;
+  final DateTime effectiveFrom;
+  final DateTime? effectiveTo;
+
+  FeedingScheduleVersion({
+    required this.scheduleId,
+    required this.timeOfDay,
+    required this.active,
+    required this.effectiveFrom,
+    this.effectiveTo,
+  });
+
+  factory FeedingScheduleVersion.fromJson(Map<String, dynamic> json) =>
+      FeedingScheduleVersion(
+        scheduleId: json['schedule_id'] as int,
+        timeOfDay: (json['time_of_day'] ?? '')
+            .toString()
+            .padRight(5, '0')
+            .substring(0, 5),
+        active: json['active'] ?? false,
+        effectiveFrom: asDateTime(json['effective_from']),
+        effectiveTo: json['effective_to'] == null
+            ? null
+            : asDateTime(json['effective_to']),
+      );
+}
+
 class PortionEvent {
   final int id;
   final int catId;
