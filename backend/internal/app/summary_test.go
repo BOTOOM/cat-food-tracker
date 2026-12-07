@@ -241,3 +241,19 @@ func TestFirstFoodNegativeAdjustmentCancelsEarlierPortion(t *testing.T) {
 		t.Fatalf("expected the next uncorrected feeding at %v, got %v", want, found)
 	}
 }
+
+func TestMissedFeederDoesNotCancelManualFoodAtSameMinute(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	feedingAt := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
+	manual := PortionEvent{OccurredAt: feedingAt, Portions: 1, PortionWeightG: 10, Source: "manual"}
+	missed := PortionEvent{OccurredAt: feedingAt, Portions: -1, PortionWeightG: 10, Source: "missed"}
+
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{manual, missed}, start, end, location)
+
+	if found == nil || !found.Equal(feedingAt) {
+		t.Fatalf("expected manual food at %v to remain available, got %v", feedingAt, found)
+	}
+}

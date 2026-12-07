@@ -341,17 +341,21 @@ func attributeConsumption(start, end, availabilityStart time.Time, consumed floa
 }
 
 type foodOccurrence struct {
-	at    time.Time
-	grams float64
+	at        time.Time
+	grams     float64
+	scheduled bool
 }
 
-func subtractFoodAtMinute(occurrences []foodOccurrence, at time.Time, grams float64) float64 {
+func subtractFoodAtMinute(occurrences []foodOccurrence, at time.Time, grams float64, scheduledOnly bool) float64 {
 	minute := at.Truncate(time.Minute)
 	for i := range occurrences {
 		if grams <= 0.000001 {
 			break
 		}
 		if !occurrences[i].at.Truncate(time.Minute).Equal(minute) || occurrences[i].grams <= 0.000001 {
+			continue
+		}
+		if scheduledOnly && !occurrences[i].scheduled {
 			continue
 		}
 		deducted := occurrences[i].grams
@@ -394,8 +398,9 @@ func firstPortionEventTime(schedules []FeedingScheduleVersion, manualEvents []Po
 			eventYear, eventMonth, eventDay := eventAt.Date()
 			if eventYear == year && eventMonth == month && eventDay == day {
 				occurrences = append(occurrences, foodOccurrence{
-					at:    eventAt,
-					grams: float64(schedule.Portions) * schedule.PortionWeightG,
+					at:        eventAt,
+					grams:     float64(schedule.Portions) * schedule.PortionWeightG,
+					scheduled: true,
 				})
 			}
 		}
@@ -411,8 +416,9 @@ func firstPortionEventTime(schedules []FeedingScheduleVersion, manualEvents []Po
 	sort.Slice(corrections, func(i, j int) bool { return corrections[i].OccurredAt.Before(corrections[j].OccurredAt) })
 	for _, correction := range corrections {
 		remaining := float64(-correction.Portions) * correction.PortionWeightG
-		remaining = subtractFoodAtMinute(occurrences, correction.OccurredAt, remaining)
-		if correction.Source == "missed" {
+		missed := correction.Source == "missed"
+		remaining = subtractFoodAtMinute(occurrences, correction.OccurredAt, remaining, missed)
+		if missed {
 			continue
 		}
 		for i := len(occurrences) - 1; i >= 0 && remaining > 0.000001; i-- {
