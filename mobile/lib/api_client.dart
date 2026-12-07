@@ -149,6 +149,13 @@ class ApiClient {
     FeedingSchedule.fromJson,
   );
 
+  Future<List<FeedingScheduleVersion>> listFeedingScheduleVersions(
+    int catId,
+  ) async => _list(
+    await _request('GET', '/api/cats/$catId/feeding-schedule-versions'),
+    FeedingScheduleVersion.fromJson,
+  );
+
   Future<FeedingSchedule> createFeedingSchedule({
     required int catId,
     required String timeOfDay,

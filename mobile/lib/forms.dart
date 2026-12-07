@@ -62,6 +62,42 @@ DateTime? mostRecentScheduledTime(
   return latest;
 }
 
+bool scheduleVersionAppliesAt(
+  FeedingScheduleVersion version,
+  DateTime instant,
+) {
+  return version.active &&
+      !version.effectiveFrom.isAfter(instant) &&
+      (version.effectiveTo == null || instant.isBefore(version.effectiveTo!));
+}
+
+DateTime? mostRecentVersionedScheduledTime(
+  List<FeedingScheduleVersion> versions,
+  DateTime now,
+) {
+  DateTime? latest;
+  for (final version in versions) {
+    final time = parseTimeOfDayInput(version.timeOfDay);
+    for (var daysAgo = 0; daysAgo < 8; daysAgo++) {
+      final day = DateTime(now.year, now.month, now.day - daysAgo);
+      final candidate = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        time.hour,
+        time.minute,
+      );
+      if (candidate.isAfter(now) ||
+          !scheduleVersionAppliesAt(version, candidate)) {
+        continue;
+      }
+      if (latest == null || candidate.isAfter(latest)) latest = candidate;
+      break;
+    }
+  }
+  return latest;
+}
+
 Widget sheetScaffold(
   BuildContext context,
   String title,
@@ -371,6 +407,7 @@ Future<bool> showPortionEventSheet(
   Cat cat, {
   PortionEvent? event,
   List<FeedingSchedule> schedules = const [],
+  List<FeedingScheduleVersion> scheduleVersions = const [],
 }) async {
   final editing = event != null;
   final portionsController = TextEditingController(
@@ -445,6 +482,10 @@ Future<bool> showPortionEventSheet(
                 if (!editing && !timeChanged) {
                   if (source == 'missed') {
                     occurredAt =
+                        mostRecentVersionedScheduledTime(
+                          scheduleVersions,
+                          DateTime.now(),
+                        ) ??
                         mostRecentScheduledTime(schedules, DateTime.now()) ??
                         occurredAt;
                   } else {

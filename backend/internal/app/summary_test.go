@@ -7,7 +7,7 @@ import (
 
 func TestCountScheduledPortions(t *testing.T) {
 	location := time.FixedZone("COT", -5*60*60)
-	schedules := []FeedingSchedule{
+	schedules := []FeedingScheduleVersion{
 		{TimeOfDay: "07:00:00", Portions: 2, PortionWeightG: 10, Active: true},
 		{TimeOfDay: "19:30:00", Portions: 1, PortionWeightG: 10, Active: true},
 	}
@@ -25,13 +25,46 @@ func TestCountScheduledPortions(t *testing.T) {
 
 func TestCountScheduledPortionsExcludesBoundaryStart(t *testing.T) {
 	location := time.UTC
-	schedules := []FeedingSchedule{{TimeOfDay: "07:00", Portions: 1, PortionWeightG: 10, Active: true}}
+	schedules := []FeedingScheduleVersion{{TimeOfDay: "07:00", Portions: 1, PortionWeightG: 10, Active: true}}
 	start := time.Date(2026, 12, 2, 7, 0, 0, 0, location)
 	end := time.Date(2026, 12, 3, 7, 0, 0, 0, location)
 
 	portions, _ := countScheduledPortions(schedules, start, end, location)
 	if portions != 1 {
 		t.Fatalf("expected only the ending boundary event, got %d", portions)
+	}
+}
+
+func TestScheduledPortionsUseVersionActiveAtEachEvent(t *testing.T) {
+	location := time.UTC
+	changeAt := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+	schedules := []FeedingScheduleVersion{
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true, EffectiveFrom: time.Date(2026, 12, 1, 0, 0, 0, 0, location), EffectiveTo: &changeAt},
+		{TimeOfDay: "08:00", Portions: 2, PortionWeightG: 10, Active: true, EffectiveFrom: changeAt},
+	}
+	start := time.Date(2026, 12, 2, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 5, 0, 0, 0, 0, location)
+
+	portions, grams := countScheduledPortions(schedules, start, end, location)
+
+	if portions != 5 || grams != 50 {
+		t.Fatalf("expected one old portion plus two days of two new portions, got %d portions and %v grams", portions, grams)
+	}
+}
+
+func TestDeletedScheduleStopsApplyingAfterVersionEnds(t *testing.T) {
+	location := time.UTC
+	deletedAt := time.Date(2026, 12, 3, 12, 0, 0, 0, location)
+	schedules := []FeedingScheduleVersion{
+		{TimeOfDay: "20:00", Portions: 1, PortionWeightG: 10, Active: true, EffectiveFrom: time.Date(2026, 12, 1, 0, 0, 0, 0, location), EffectiveTo: &deletedAt},
+	}
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 4, 0, 0, 0, 0, location)
+
+	portions, grams := countScheduledPortions(schedules, start, end, location)
+
+	if portions != 2 || grams != 20 {
+		t.Fatalf("expected only the two feedings before deletion, got %d portions and %v grams", portions, grams)
 	}
 }
 
@@ -94,9 +127,9 @@ func TestScheduledPortionsAcrossSkippedLocalDay(t *testing.T) {
 	}
 	start := time.Date(2011, 12, 29, 6, 0, 0, 0, location)
 	end := time.Date(2011, 12, 31, 18, 0, 0, 0, location)
-	schedule := FeedingSchedule{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10}
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
 
-	portions, grams := countScheduledPortions([]FeedingSchedule{schedule}, start, end, location)
+	portions, grams := countScheduledPortions([]FeedingScheduleVersion{schedule}, start, end, location)
 
 	if portions != 2 || grams != 20 {
 		t.Fatalf("expected valid feeding events before and after skipped day, got %d portions and %v grams", portions, grams)
@@ -107,7 +140,7 @@ func TestFirstFoodIgnoresFullyMissedScheduledPortion(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
 	end := time.Date(2026, 12, 3, 12, 0, 0, 0, location)
-	schedule := FeedingSchedule{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10}
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
 	missed := PortionEvent{
 		OccurredAt:     time.Date(2026, 12, 1, 8, 0, 0, 0, location),
 		Portions:       -1,
@@ -115,7 +148,7 @@ func TestFirstFoodIgnoresFullyMissedScheduledPortion(t *testing.T) {
 		Source:         "missed",
 	}
 
-	found := firstPortionEventTime([]FeedingSchedule{schedule}, []PortionEvent{missed}, start, end, location)
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{missed}, start, end, location)
 
 	want := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
 	if found == nil || !found.Equal(want) {
@@ -127,7 +160,7 @@ func TestFirstFoodKeepsPartiallyMissedScheduledPortion(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
 	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
-	schedule := FeedingSchedule{TimeOfDay: "08:00", Portions: 2, PortionWeightG: 10}
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 2, PortionWeightG: 10, Active: true}
 	missed := PortionEvent{
 		OccurredAt:     time.Date(2026, 12, 1, 8, 0, 0, 0, location),
 		Portions:       -1,
@@ -135,7 +168,7 @@ func TestFirstFoodKeepsPartiallyMissedScheduledPortion(t *testing.T) {
 		Source:         "missed",
 	}
 
-	found := firstPortionEventTime([]FeedingSchedule{schedule}, []PortionEvent{missed}, start, end, location)
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{missed}, start, end, location)
 
 	want := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
 	if found == nil || !found.Equal(want) {
@@ -147,9 +180,9 @@ func TestFirstFoodCountsSimultaneousSchedulesOnce(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
 	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
-	schedules := []FeedingSchedule{
-		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10},
-		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10},
+	schedules := []FeedingScheduleVersion{
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true},
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true},
 	}
 	missed := PortionEvent{
 		OccurredAt:     time.Date(2026, 12, 1, 8, 0, 0, 0, location),
@@ -170,9 +203,9 @@ func TestFirstFoodIgnoresDecimalMissedPortionRounding(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
 	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
-	schedules := []FeedingSchedule{
-		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 0.1},
-		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 0.2},
+	schedules := []FeedingScheduleVersion{
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 0.1, Active: true},
+		{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 0.2, Active: true},
 	}
 	missed := PortionEvent{
 		OccurredAt:     time.Date(2026, 12, 1, 8, 0, 0, 0, location),

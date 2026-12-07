@@ -204,6 +204,36 @@ func (s *Server) handleListFeedingSchedules(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, schedules)
 }
 
+func (s *Server) handleListFeedingScheduleVersions(w http.ResponseWriter, r *http.Request) {
+	catID, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid cat id")
+		return
+	}
+	rows, err := s.db.Query(r.Context(), `
+		SELECT id, schedule_id, cat_id, time_of_day::text, portions, portion_weight_g, active, effective_from, effective_to, created_at
+		FROM feeding_schedule_versions
+		WHERE cat_id = $1
+		ORDER BY effective_from DESC, id DESC
+		LIMIT 500
+	`, catID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	versions := make([]FeedingScheduleVersion, 0)
+	for rows.Next() {
+		var version FeedingScheduleVersion
+		if err := rows.Scan(&version.ID, &version.ScheduleID, &version.CatID, &version.TimeOfDay, &version.Portions, &version.PortionWeightG, &version.Active, &version.EffectiveFrom, &version.EffectiveTo, &version.CreatedAt); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		versions = append(versions, version)
+	}
+	writeJSON(w, http.StatusOK, versions)
+}
+
 func (s *Server) handleCreateFeedingSchedule(w http.ResponseWriter, r *http.Request) {
 	catID, err := pathID(r)
 	if err != nil {
@@ -227,12 +257,29 @@ func (s *Server) handleCreateFeedingSchedule(w http.ResponseWriter, r *http.Requ
 	if input.Active != nil {
 		active = *input.Active
 	}
-	schedule, err := scanSchedule(s.db.QueryRow(r.Context(), `
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer tx.Rollback(r.Context())
+	schedule, err := scanSchedule(tx.QueryRow(r.Context(), `
 		INSERT INTO feeding_schedules (cat_id, time_of_day, portions, portion_weight_g, active)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, cat_id, time_of_day::text, portions, portion_weight_g, active, created_at, updated_at
 	`, catID, timeOfDay, input.Portions, input.PortionWeightG, active))
 	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO feeding_schedule_versions (schedule_id, cat_id, time_of_day, portions, portion_weight_g, active, effective_from)
+		VALUES ($1, $2, $3, $4, $5, $6, now())
+	`, schedule.ID, catID, timeOfDay, input.Portions, input.PortionWeightG, active); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -259,7 +306,28 @@ func (s *Server) handleUpdateFeedingSchedule(w http.ResponseWriter, r *http.Requ
 	if input.Active != nil {
 		active = *input.Active
 	}
-	schedule, err := scanSchedule(s.db.QueryRow(r.Context(), `
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var lockedID int64
+	if err := tx.QueryRow(r.Context(), `SELECT id FROM feeding_schedules WHERE id = $1 FOR UPDATE`, id).Scan(&lockedID); errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "schedule not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE feeding_schedule_versions SET effective_to = now()
+		WHERE schedule_id = $1 AND effective_to IS NULL
+	`, id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	schedule, err := scanSchedule(tx.QueryRow(r.Context(), `
 		UPDATE feeding_schedules SET time_of_day = $2, portions = $3, portion_weight_g = $4, active = $5, updated_at = now()
 		WHERE id = $1
 		RETURNING id, cat_id, time_of_day::text, portions, portion_weight_g, active, created_at, updated_at
@@ -272,11 +340,61 @@ func (s *Server) handleUpdateFeedingSchedule(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO feeding_schedule_versions (schedule_id, cat_id, time_of_day, portions, portion_weight_g, active, effective_from)
+		VALUES ($1, $2, $3, $4, $5, $6, now())
+	`, schedule.ID, schedule.CatID, timeOfDay, input.Portions, input.PortionWeightG, active); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, schedule)
 }
 
 func (s *Server) handleDeleteFeedingSchedule(w http.ResponseWriter, r *http.Request) {
-	s.deleteByID(w, r, "feeding_schedules", "schedule not found")
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid schedule id")
+		return
+	}
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var lockedID int64
+	if err := tx.QueryRow(r.Context(), `SELECT id FROM feeding_schedules WHERE id = $1 FOR UPDATE`, id).Scan(&lockedID); errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "schedule not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE feeding_schedule_versions SET effective_to = now()
+		WHERE schedule_id = $1 AND effective_to IS NULL
+	`, id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	result, err := tx.Exec(r.Context(), `DELETE FROM feeding_schedules WHERE id = $1`, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if result.RowsAffected() == 0 {
+		writeError(w, http.StatusNotFound, "schedule not found")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func scanPortionEvent(row pgx.Row) (PortionEvent, error) {
