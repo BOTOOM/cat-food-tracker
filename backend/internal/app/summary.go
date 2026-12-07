@@ -409,7 +409,7 @@ func firstPortionEventTime(schedules []FeedingScheduleVersion, manualEvents []Po
 
 	corrections := make([]PortionEvent, 0)
 	for _, event := range manualEvents {
-		if event.Portions < 0 && event.PortionWeightG > 0 && event.OccurredAt.After(start) && !event.OccurredAt.After(end) {
+		if event.Portions < 0 && event.PortionWeightG > 0 && !event.OccurredAt.Before(start) && !event.OccurredAt.After(end) {
 			corrections = append(corrections, event)
 		}
 	}
