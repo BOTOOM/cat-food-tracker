@@ -47,6 +47,32 @@ void main() {
     expect(summary.daily.single.consumedG, 18.5);
   });
 
+  test(
+    'historical weekday averages use four prior weeks and ignore unknowns',
+    () {
+      const monday = '2026-12-07';
+      DailyConsumption item(String date, double consumed, int measurements) =>
+          DailyConsumption(
+            date: date,
+            consumedG: consumed,
+            dispensedG: consumed,
+            portions: 1,
+            measurements: measurements,
+          );
+
+      final averages = historicalWeekdayAverages([
+        item('2026-11-09', 40, 1),
+        item('2026-11-16', 50, 1),
+        item('2026-11-23', 999, 0),
+        item('2026-11-30', 60, 1),
+        item(monday, 80, 1),
+      ], DateTime(2026, 12, 7));
+
+      expect(averages[0], 50);
+      expect(averages.sublist(1), everyElement(isNull));
+    },
+  );
+
   testWidgets('settings rejects cleartext HTTP backend URLs', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
