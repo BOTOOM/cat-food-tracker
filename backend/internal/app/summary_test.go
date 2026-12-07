@@ -221,3 +221,23 @@ func TestFirstFoodIgnoresDecimalMissedPortionRounding(t *testing.T) {
 		t.Fatalf("expected the next uncorrected decimal dispensing at %v, got %v", want, found)
 	}
 }
+
+func TestFirstFoodNegativeAdjustmentCancelsEarlierPortion(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
+	correction := PortionEvent{
+		OccurredAt:     time.Date(2026, 12, 1, 12, 0, 0, 0, location),
+		Portions:       -1,
+		PortionWeightG: 10,
+		Source:         "adjustment",
+	}
+
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{correction}, start, end, location)
+
+	want := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
+	if found == nil || !found.Equal(want) {
+		t.Fatalf("expected the next uncorrected feeding at %v, got %v", want, found)
+	}
+}

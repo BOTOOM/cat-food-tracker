@@ -340,38 +340,44 @@ func attributeConsumption(start, end, availabilityStart time.Time, consumed floa
 	return result
 }
 
-func missedGramsAt(events []PortionEvent, scheduledAt time.Time) float64 {
-	missed := 0.0
-	scheduledMinute := scheduledAt.Truncate(time.Minute)
-	for _, event := range events {
-		if event.Portions >= 0 || event.PortionWeightG <= 0 {
+type foodOccurrence struct {
+	at    time.Time
+	grams float64
+}
+
+func subtractFoodAtMinute(occurrences []foodOccurrence, at time.Time, grams float64) float64 {
+	minute := at.Truncate(time.Minute)
+	for i := range occurrences {
+		if grams <= 0.000001 {
+			break
+		}
+		if !occurrences[i].at.Truncate(time.Minute).Equal(minute) || occurrences[i].grams <= 0.000001 {
 			continue
 		}
-		if event.OccurredAt.Truncate(time.Minute).Equal(scheduledMinute) {
-			missed += float64(-event.Portions) * event.PortionWeightG
+		deducted := occurrences[i].grams
+		if deducted > grams {
+			deducted = grams
 		}
+		occurrences[i].grams -= deducted
+		grams -= deducted
 	}
-	return missed
+	return grams
 }
 
 func firstPortionEventTime(schedules []FeedingScheduleVersion, manualEvents []PortionEvent, start, end time.Time, location *time.Location) *time.Time {
-	var first *time.Time
-	consider := func(candidate time.Time) {
-		if candidate.Before(start) || candidate.After(end) {
-			return
-		}
-		if first == nil || candidate.Before(*first) {
-			copy := candidate
-			first = &copy
-		}
+	occurrences := make([]foodOccurrence, 0)
+	inInterval := func(candidate time.Time) bool {
+		return !candidate.Before(start) && !candidate.After(end)
 	}
 	for _, event := range manualEvents {
-		if event.Portions > 0 && event.PortionWeightG > 0 {
-			consider(event.OccurredAt)
+		if event.Portions > 0 && event.PortionWeightG > 0 && inInterval(event.OccurredAt) {
+			occurrences = append(occurrences, foodOccurrence{
+				at:    event.OccurredAt,
+				grams: float64(event.Portions) * event.PortionWeightG,
+			})
 		}
 	}
 	forEachLocalDate(start, end, location, func(year int, month time.Month, day int) {
-		scheduledGramsByMinute := make(map[time.Time]float64)
 		for _, schedule := range schedules {
 			if schedule.Portions <= 0 || schedule.PortionWeightG <= 0 {
 				continue
@@ -382,20 +388,56 @@ func firstPortionEventTime(schedules []FeedingScheduleVersion, manualEvents []Po
 			}
 			parsed, _ := time.Parse("15:04", normalized)
 			eventAt := time.Date(year, month, day, parsed.Hour(), parsed.Minute(), 0, 0, location)
-			if !scheduleVersionApplies(schedule, eventAt) {
+			if !scheduleVersionApplies(schedule, eventAt) || !inInterval(eventAt) {
 				continue
 			}
 			eventYear, eventMonth, eventDay := eventAt.Date()
 			if eventYear == year && eventMonth == month && eventDay == day {
-				scheduledGramsByMinute[eventAt] += float64(schedule.Portions) * schedule.PortionWeightG
-			}
-		}
-		for eventAt, scheduledGrams := range scheduledGramsByMinute {
-			if scheduledGrams-missedGramsAt(manualEvents, eventAt) > 0.000001 {
-				consider(eventAt)
+				occurrences = append(occurrences, foodOccurrence{
+					at:    eventAt,
+					grams: float64(schedule.Portions) * schedule.PortionWeightG,
+				})
 			}
 		}
 	})
+	sort.Slice(occurrences, func(i, j int) bool { return occurrences[i].at.Before(occurrences[j].at) })
+
+	corrections := make([]PortionEvent, 0)
+	for _, event := range manualEvents {
+		if event.Portions < 0 && event.PortionWeightG > 0 && event.OccurredAt.After(start) && !event.OccurredAt.After(end) {
+			corrections = append(corrections, event)
+		}
+	}
+	sort.Slice(corrections, func(i, j int) bool { return corrections[i].OccurredAt.Before(corrections[j].OccurredAt) })
+	for _, correction := range corrections {
+		remaining := float64(-correction.Portions) * correction.PortionWeightG
+		remaining = subtractFoodAtMinute(occurrences, correction.OccurredAt, remaining)
+		if correction.Source == "missed" {
+			continue
+		}
+		for i := len(occurrences) - 1; i >= 0 && remaining > 0.000001; i-- {
+			if occurrences[i].at.After(correction.OccurredAt) || occurrences[i].grams <= 0.000001 {
+				continue
+			}
+			deducted := occurrences[i].grams
+			if deducted > remaining {
+				deducted = remaining
+			}
+			occurrences[i].grams -= deducted
+			remaining -= deducted
+		}
+	}
+
+	var first *time.Time
+	for _, occurrence := range occurrences {
+		if occurrence.grams <= 0.000001 {
+			continue
+		}
+		if first == nil || occurrence.at.Before(*first) {
+			copy := occurrence.at
+			first = &copy
+		}
+	}
 	return first
 }
 
