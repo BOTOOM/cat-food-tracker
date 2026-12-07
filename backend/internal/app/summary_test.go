@@ -272,3 +272,18 @@ func TestFirstFoodAppliesMissedCorrectionAtIntervalStart(t *testing.T) {
 		t.Fatalf("expected the next uncorrected feeding at %v, got %v", want, found)
 	}
 }
+
+func TestAdjustmentAtIntervalStartDoesNotCancelLaterRefillInSameMinute(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	end := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	correction := PortionEvent{OccurredAt: start, Portions: -1, PortionWeightG: 10, Source: "adjustment"}
+	refillAt := start.Add(30 * time.Second)
+	refill := PortionEvent{OccurredAt: refillAt, Portions: 1, PortionWeightG: 10, Source: "refill"}
+
+	found := firstPortionEventTime(nil, []PortionEvent{correction, refill}, start, end, location)
+
+	if found == nil || !found.Equal(refillAt) {
+		t.Fatalf("expected the later refill at %v to remain available, got %v", refillAt, found)
+	}
+}

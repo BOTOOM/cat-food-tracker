@@ -352,7 +352,7 @@ func subtractFoodAtMinute(occurrences []foodOccurrence, at time.Time, grams floa
 		if grams <= 0.000001 {
 			break
 		}
-		if !occurrences[i].at.Truncate(time.Minute).Equal(minute) || occurrences[i].grams <= 0.000001 {
+		if occurrences[i].at.After(at) || !occurrences[i].at.Truncate(time.Minute).Equal(minute) || occurrences[i].grams <= 0.000001 {
 			continue
 		}
 		if scheduledOnly && !occurrences[i].scheduled {
