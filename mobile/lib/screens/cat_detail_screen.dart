@@ -1070,175 +1070,190 @@ class _IncidentsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final sorted = [...incidents]
       ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return Stack(
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: PetColors.sand,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                child: Text(
-                  'Calendario',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+        ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: PetColors.sand,
+                borderRadius: BorderRadius.circular(24),
               ),
-              TableCalendar<Incident>(
-                firstDay: DateTime.now().subtract(
-                  const Duration(days: 365 * 5),
-                ),
-                lastDay: DateTime.now().add(const Duration(days: 365)),
-                focusedDay: focusedDay,
-                locale: 'es',
-                selectedDayPredicate: (day) => _sameDay(day, selectedDay),
-                onDaySelected: onDaySelected,
-                startingDayOfWeek: StartingDayOfWeek.monday,
-                rowHeight: 58,
-                eventLoader: (day) => incidents
-                    .where(
-                      (incident) =>
-                          _sameDay(incident.occurredAt.toLocal(), day),
-                    )
-                    .toList(),
-                calendarBuilders: CalendarBuilders<Incident>(
-                  markerBuilder: (context, day, events) {
-                    if (events.isEmpty) return null;
-                    final visible = events.take(2).toList();
-                    return Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 2,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          for (final incident in visible)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 1,
-                              ),
-                              child: Container(
-                                width: 17,
-                                height: 17,
-                                decoration: BoxDecoration(
-                                  color: incidentTypeColor(incident.type),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 1,
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                    child: Text(
+                      'Calendario',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  TableCalendar<Incident>(
+                    firstDay: DateTime.now().subtract(
+                      const Duration(days: 365 * 5),
+                    ),
+                    lastDay: DateTime.now().add(const Duration(days: 365)),
+                    focusedDay: focusedDay,
+                    locale: 'es',
+                    selectedDayPredicate: (day) => _sameDay(day, selectedDay),
+                    onDaySelected: onDaySelected,
+                    startingDayOfWeek: StartingDayOfWeek.monday,
+                    rowHeight: 58,
+                    eventLoader: (day) => incidents
+                        .where(
+                          (incident) =>
+                              _sameDay(incident.occurredAt.toLocal(), day),
+                        )
+                        .toList(),
+                    calendarBuilders: CalendarBuilders<Incident>(
+                      markerBuilder: (context, day, events) {
+                        if (events.isEmpty) return null;
+                        final visible = events.take(2).toList();
+                        return Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 2,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (final incident in visible)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 1,
+                                  ),
+                                  child: Container(
+                                    width: 17,
+                                    height: 17,
+                                    decoration: BoxDecoration(
+                                      color: incidentTypeColor(incident.type),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      incidentTypeIcon(incident.type),
+                                      color: Colors.white,
+                                      size: 11,
+                                    ),
                                   ),
                                 ),
-                                child: Icon(
-                                  incidentTypeIcon(incident.type),
-                                  color: Colors.white,
-                                  size: 11,
+                              if (events.length > 2)
+                                Text(
+                                  '+${events.length - 2}',
+                                  style: const TextStyle(fontSize: 9),
                                 ),
-                              ),
-                            ),
-                          if (events.length > 2)
-                            Text(
-                              '+${events.length - 2}',
-                              style: const TextStyle(fontSize: 9),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                calendarStyle: const CalendarStyle(
-                  markerSize: 0,
-                  todayDecoration: BoxDecoration(
-                    color: PetColors.mint,
-                    shape: BoxShape.circle,
-                  ),
-                  selectedDecoration: BoxDecoration(
-                    color: PetColors.coral,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                headerStyle: const HeaderStyle(
-                  formatButtonVisible: false,
-                  titleCentered: true,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Container(
-          decoration: BoxDecoration(
-            color: PetColors.sand,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              initiallyExpanded: true,
-              tilePadding: const EdgeInsets.symmetric(horizontal: 18),
-              childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-              title: Text(
-                'Histórico',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              children: [
-                if (sorted.isEmpty)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Todavía no hay novedades.'),
-                    ),
-                  )
-                else
-                  for (final incident in sorted)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: ListTile(
-                          leading: _IncidentIcon(type: incident.type),
-                          title: Text(incident.title),
-                          subtitle: Text(
-                            '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
-                          ),
-                          isThreeLine: incident.notes.isNotEmpty,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Editar',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: () => onEdit(incident),
-                              ),
-                              IconButton(
-                                tooltip: 'Eliminar',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => onDelete(incident),
-                              ),
                             ],
                           ),
-                        ),
+                        );
+                      },
+                    ),
+                    calendarStyle: const CalendarStyle(
+                      markerSize: 0,
+                      todayDecoration: BoxDecoration(
+                        color: PetColors.mint,
+                        shape: BoxShape.circle,
+                      ),
+                      selectedDecoration: BoxDecoration(
+                        color: PetColors.coral,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                Align(
-                  alignment: Alignment.center,
-                  child: OutlinedButton.icon(
-                    onPressed: onAdd,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Agregar'),
+                    headerStyle: const HeaderStyle(
+                      formatButtonVisible: false,
+                      titleCentered: true,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(height: 16),
+            Container(
+              decoration: BoxDecoration(
+                color: PetColors.sand,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  initiallyExpanded: true,
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 18),
+                  childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                  title: Text(
+                    'Histórico',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  children: [
+                    if (sorted.isEmpty)
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('Todavía no hay novedades.'),
+                        ),
+                      )
+                    else
+                      for (final incident in sorted)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: ListTile(
+                              leading: _IncidentIcon(type: incident.type),
+                              title: Text(incident.title),
+                              subtitle: Text(
+                                '${incidentTypeLabel(incident.type)} · ${formatDateTime(incident.occurredAt)}${incident.notes.isEmpty ? '' : '\n${incident.notes}'}',
+                              ),
+                              isThreeLine: incident.notes.isNotEmpty,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Editar',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.edit_outlined),
+                                    onPressed: () => onEdit(incident),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Eliminar',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.delete_outline),
+                                    onPressed: () => onDelete(incident),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    Align(
+                      alignment: Alignment.center,
+                      child: OutlinedButton.icon(
+                        onPressed: onAdd,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Agregar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          right: 16,
+          bottom: 18,
+          child: FloatingActionButton(
+            heroTag: 'incident-add',
+            tooltip: 'Agregar novedad',
+            onPressed: onAdd,
+            child: const Icon(Icons.add),
           ),
         ),
       ],
