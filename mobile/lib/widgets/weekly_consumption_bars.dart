@@ -120,12 +120,9 @@ class WeeklyConsumptionBars extends StatelessWidget {
                                   width: 34,
                                   height: values[index] == null
                                       ? 5
-                                      : math.max(
-                                          12.0,
-                                          _barMaxHeight *
-                                              values[index]! /
-                                              math.max(maxValue, 1),
-                                        ),
+                                      : _barMaxHeight *
+                                            values[index]! /
+                                            math.max(maxValue, 1),
                                   decoration: BoxDecoration(
                                     color: values[index] == null
                                         ? PetColors.sand
