@@ -35,7 +35,7 @@ docker-compose.yml
 - Cat body weight over time
 - Health records for vaccines, surgeries/sterilization, medications, and deworming
 - Incidents/novelties such as vomiting, behavior changes, symptoms, bathroom/secretion irregularities, health, appetite, food notes, or other notes
-- Missed feeder dispensing corrections using signed portion events
+- Signed portion corrections: missed feeder dispensing, or negative manual/refill/adjustment portions when food was counted by mistake
 - Daily/historical consumption calculations and charts
 
 Litter-box events are intentionally out of scope because the cats share litter boxes.
@@ -141,7 +141,7 @@ Each measurement defaults to the current time in the app, but the user can chang
 
 The summary endpoint also calculates:
 
-- daily chart consumption by assigning each full measurement interval to the local date when that interval started, without splitting it at midnight; a normal afternoon-to-afternoon reading measured today is therefore shown as yesterday's last-24-hour consumption
+- daily chart consumption with bars for the current week and a comparison line averaging the same weekday across the four prior complete weeks; each full measurement interval is assigned to the local date when that interval started, without splitting it at midnight; a normal afternoon-to-afternoon reading measured today is therefore shown as yesterday's last-24-hour consumption
 - configured portions per day
 - configured grams per day
 - average daily consumption from valid measurement intervals
@@ -153,7 +153,7 @@ latest food weight + scheduled grams per day - average consumed grams per day
 
 The daily average and projection only appear after valid measurement intervals cover at least 19.2 hours (80% of a day). This avoids treating a short post-feeding gap as representative of a full day. If the projection is negative, the app shows zero remaining food plus the estimated missing grams.
 
-Historical calculations use feeding-schedule versions. Creating, editing, deactivating, or deleting a schedule closes the previous version at that moment and applies the new configuration only from then forward. Manual extra/refill events are stored separately and are included.
+Historical calculations use feeding-schedule versions. Creating, editing, deactivating, or deleting a schedule closes the previous version at that moment and applies the new configuration only from then forward. Manual extra/refill events are stored separately and are included. Non-zero negative portion events are also valid corrections and reduce dispensed food in the calculation.
 
 ## Main API endpoints
 

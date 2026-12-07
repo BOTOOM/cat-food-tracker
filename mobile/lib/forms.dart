@@ -411,7 +411,11 @@ Future<bool> showPortionEventSheet(
 }) async {
   final editing = event != null;
   final portionsController = TextEditingController(
-    text: event == null ? '1' : event.portions.abs().toString(),
+    text: event == null
+        ? '1'
+        : event.source == 'missed'
+        ? event.portions.abs().toString()
+        : event.portions.toString(),
   );
   final gramsController = TextEditingController(
     text: event == null ? '10' : editableNumber(event.portionWeightG),
@@ -497,11 +501,14 @@ Future<bool> showPortionEventSheet(
             const SizedBox(height: 12),
             TextField(
               controller: portionsController,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(signed: true),
               decoration: InputDecoration(
                 labelText: missed
                     ? 'Porciones esperadas que no salieron'
                     : 'Porciones',
+                helperText: missed
+                    ? null
+                    : 'Ejemplo: -1 porción × 10 g corrige 10 g contados de más',
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -534,7 +541,8 @@ Future<bool> showPortionEventSheet(
                         gramsController.text.replaceAll(',', '.'),
                       );
                       if (portions == null ||
-                          portions <= 0 ||
+                          portions == 0 ||
+                          (missed && portions < 0) ||
                           grams == null ||
                           grams <= 0) {
                         ScaffoldMessenger.of(context).showSnackBar(

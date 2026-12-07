@@ -221,3 +221,69 @@ func TestFirstFoodIgnoresDecimalMissedPortionRounding(t *testing.T) {
 		t.Fatalf("expected the next uncorrected decimal dispensing at %v, got %v", want, found)
 	}
 }
+
+func TestFirstFoodNegativeAdjustmentCancelsEarlierPortion(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
+	correction := PortionEvent{
+		OccurredAt:     time.Date(2026, 12, 1, 12, 0, 0, 0, location),
+		Portions:       -1,
+		PortionWeightG: 10,
+		Source:         "adjustment",
+	}
+
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{correction}, start, end, location)
+
+	want := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
+	if found == nil || !found.Equal(want) {
+		t.Fatalf("expected the next uncorrected feeding at %v, got %v", want, found)
+	}
+}
+
+func TestMissedFeederDoesNotCancelManualFoodAtSameMinute(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, location)
+	end := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	feedingAt := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
+	manual := PortionEvent{OccurredAt: feedingAt, Portions: 1, PortionWeightG: 10, Source: "manual"}
+	missed := PortionEvent{OccurredAt: feedingAt, Portions: -1, PortionWeightG: 10, Source: "missed"}
+
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{manual, missed}, start, end, location)
+
+	if found == nil || !found.Equal(feedingAt) {
+		t.Fatalf("expected manual food at %v to remain available, got %v", feedingAt, found)
+	}
+}
+
+func TestFirstFoodAppliesMissedCorrectionAtIntervalStart(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	end := time.Date(2026, 12, 2, 12, 0, 0, 0, location)
+	schedule := FeedingScheduleVersion{TimeOfDay: "08:00", Portions: 1, PortionWeightG: 10, Active: true}
+	missed := PortionEvent{OccurredAt: start, Portions: -1, PortionWeightG: 10, Source: "missed"}
+
+	found := firstPortionEventTime([]FeedingScheduleVersion{schedule}, []PortionEvent{missed}, start, end, location)
+
+	want := time.Date(2026, 12, 2, 8, 0, 0, 0, location)
+	if found == nil || !found.Equal(want) {
+		t.Fatalf("expected the next uncorrected feeding at %v, got %v", want, found)
+	}
+}
+
+func TestAdjustmentAtIntervalStartDoesNotCancelLaterRefillInSameMinute(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, location)
+	end := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	correction := PortionEvent{OccurredAt: start, Portions: -1, PortionWeightG: 10, Source: "adjustment"}
+	refillAt := start.Add(30 * time.Second)
+	refill := PortionEvent{OccurredAt: refillAt, Portions: 1, PortionWeightG: 10, Source: "refill"}
+
+	found := firstPortionEventTime(nil, []PortionEvent{correction, refill}, start, end, location)
+
+	if found == nil || !found.Equal(refillAt) {
+		t.Fatalf("expected the later refill at %v to remain available, got %v", refillAt, found)
+	}
+}

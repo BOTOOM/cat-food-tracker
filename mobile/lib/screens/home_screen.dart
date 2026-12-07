@@ -236,7 +236,7 @@ class _HomeCatData {
 
 Future<_HomeCatData> _loadHomeCatData(ApiClient api, int catId) async {
   final results = await Future.wait([
-    api.catSummary(catId, days: 14),
+    api.catSummary(catId, days: 42),
     api.listCatWeights(catId),
   ]);
   return _HomeCatData(

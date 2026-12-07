@@ -40,7 +40,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
 
   Future<_DetailData> _load() async {
     final results = await Future.wait([
-      widget.api.catSummary(widget.cat.id),
+      widget.api.catSummary(widget.cat.id, days: 42),
       widget.api.listBowlMeasurements(widget.cat.id),
       widget.api.listFeedingSchedules(widget.cat.id),
       widget.api.listFeedingScheduleVersions(widget.cat.id),
@@ -512,7 +512,7 @@ String portionEventTitle(PortionEvent event) {
   if (event.source == 'missed') {
     return 'No salieron $portions $portionLabel · se esperaban ${formatGrams(portions * event.portionWeightG)}';
   }
-  return '$portions $portionLabel · ${formatGrams(portions * event.portionWeightG)}';
+  return '${event.portions} $portionLabel · ${formatGrams(event.portions * event.portionWeightG)}';
 }
 
 class _SchedulesTab extends StatelessWidget {
