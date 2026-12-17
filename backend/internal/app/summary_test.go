@@ -106,6 +106,19 @@ func TestLongMeasurementGapIsProratedAcrossLocalDays(t *testing.T) {
 	}
 }
 
+func TestLongGapWithLateFirstFoodIsStillProrated(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	end := time.Date(2026, 12, 4, 12, 0, 0, 0, location)
+	firstFood := time.Date(2026, 12, 3, 12, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, firstFood, 96, location)
+
+	if len(attributed) != 2 || attributed["2026-12-03"] != 48 || attributed["2026-12-04"] != 48 {
+		t.Fatalf("expected the long measurement gap to be prorated across the food-availability window, got %#v", attributed)
+	}
+}
+
 func TestFortyEightHourGapStaysOnStartDate(t *testing.T) {
 	location := time.FixedZone("COT", -5*60*60)
 	start := time.Date(2026, 12, 14, 12, 0, 0, 0, location)

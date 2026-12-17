@@ -107,7 +107,7 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if includeConsumption {
-				estimated := consumed > 0 && end.MeasuredAt.Sub(attributionStart).Hours() > 48
+				estimated := consumed > 0 && end.MeasuredAt.Sub(start.MeasuredAt).Hours() > 48
 				for dateKey, consumedOnDate := range attributeConsumption(start.MeasuredAt, end.MeasuredAt, attributionStart, consumed, s.location) {
 					daily := dailyByDate[dateKey]
 					if daily == nil {
@@ -337,8 +337,9 @@ func attributeConsumption(start, end, availabilityStart time.Time, consumed floa
 	if !end.After(availabilityStart) {
 		return result
 	}
+	measurementHours := end.Sub(start).Hours()
 	availabilityHours := end.Sub(availabilityStart).Hours()
-	if availabilityHours <= 48 {
+	if measurementHours <= 48 {
 		result[availabilityStart.In(location).Format("2006-01-02")] = consumed
 		return result
 	}
