@@ -141,7 +141,7 @@ Each measurement defaults to the current time in the app, but the user can chang
 
 The summary endpoint also calculates:
 
-- daily chart consumption with bars for the current week and a comparison line averaging the same weekday across the four prior complete weeks; each full measurement interval is assigned to the local date when that interval started, without splitting it at midnight; a normal afternoon-to-afternoon reading measured today is therefore shown as yesterday's last-24-hour consumption
+- daily chart consumption with bars for the current week and a comparison line averaging the same weekday across the four prior complete weeks; measurement intervals up to 48 hours are assigned whole to the local date when they started, while longer gaps are prorated by hours across the local dates they cover and marked as estimated in the app
 - configured portions per day
 - configured grams per day
 - average daily consumption from valid measurement intervals

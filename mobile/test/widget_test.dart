@@ -39,12 +39,14 @@ void main() {
           'dispensed_g': 20,
           'portions': 2,
           'measurements': 2,
+          'estimated': true,
         },
       ],
     });
 
     expect(summary.scheduledPortionsPerDay, 2);
     expect(summary.daily.single.consumedG, 18.5);
+    expect(summary.daily.single.estimated, isTrue);
   });
 
   test(
@@ -148,13 +150,16 @@ void main() {
                 dispensedG: 20,
                 portions: 2,
                 measurements: 1,
+                estimated: true,
               ),
             ],
           ),
         ),
       ),
     );
-    expect(find.text('20 g'), findsNWidgets(2));
+    expect(find.text('20 g'), findsOneWidget);
+    expect(find.text('~20 g'), findsOneWidget);
+    expect(find.textContaining('estimado por hueco'), findsOneWidget);
     expect(find.text('${monday.day}'), findsWidgets);
   });
 }

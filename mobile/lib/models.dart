@@ -274,6 +274,7 @@ class DailyConsumption {
   final double dispensedG;
   final int portions;
   final int measurements;
+  final bool estimated;
 
   DailyConsumption({
     required this.date,
@@ -281,6 +282,7 @@ class DailyConsumption {
     required this.dispensedG,
     required this.portions,
     required this.measurements,
+    this.estimated = false,
   });
 
   factory DailyConsumption.fromJson(Map<String, dynamic> json) =>
@@ -290,6 +292,7 @@ class DailyConsumption {
         dispensedG: asDouble(json['dispensed_g']),
         portions: json['portions'] ?? 0,
         measurements: json['measurements'] ?? 0,
+        estimated: json['estimated'] ?? false,
       );
 }
 

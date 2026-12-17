@@ -64,6 +64,10 @@ class WeeklyConsumptionBars extends StatelessWidget {
       }
       return item.consumedG;
     });
+    final estimated = List<bool>.generate(7, (index) {
+      final item = byDate[_dateKey(days[index])];
+      return values[index] != null && (item?.estimated ?? false);
+    });
     final averages = historicalWeekdayAverages(daily, monday);
     final maxValue = [
       ...values.whereType<double>(),
@@ -86,6 +90,15 @@ class WeeklyConsumptionBars extends StatelessWidget {
             ),
           ],
         ),
+        if (estimated.any((item) => item))
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '~ estimado por hueco de medición mayor a 48 h',
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: PetColors.cocoa.withValues(alpha: .58)),
+            ),
+          ),
         const SizedBox(height: 8),
         SizedBox(
           height: _plotHeight + 52,
@@ -109,7 +122,7 @@ class WeeklyConsumptionBars extends StatelessWidget {
                                   child: Text(
                                     values[index] == null
                                         ? ''
-                                        : formatGrams(values[index]!),
+                                        : '${estimated[index] ? '~' : ''}${formatGrams(values[index]!)}',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelMedium,
@@ -129,7 +142,9 @@ class WeeklyConsumptionBars extends StatelessWidget {
                                         : index + 1 > today.weekday
                                         ? PetColors.sand
                                         : PetColors.coral.withValues(
-                                            alpha: index + 1 == today.weekday
+                                            alpha: estimated[index]
+                                                ? .45
+                                                : index + 1 == today.weekday
                                                 ? 1
                                                 : .72,
                                           ),
