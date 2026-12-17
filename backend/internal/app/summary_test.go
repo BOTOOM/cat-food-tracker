@@ -83,6 +83,98 @@ func TestConsumptionIntervalIsAttributedToStartDate(t *testing.T) {
 	}
 }
 
+func TestLongMeasurementGapIsProratedAcrossLocalDays(t *testing.T) {
+	location := time.FixedZone("COT", -5*60*60)
+	start := time.Date(2026, 12, 14, 12, 0, 0, 0, location)
+	end := time.Date(2026, 12, 17, 12, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, start, 144, location)
+
+	want := map[string]float64{
+		"2026-12-14": 24,
+		"2026-12-15": 48,
+		"2026-12-16": 48,
+		"2026-12-17": 24,
+	}
+	if len(attributed) != len(want) {
+		t.Fatalf("expected %d local dates, got %#v", len(want), attributed)
+	}
+	for date, grams := range want {
+		if attributed[date] != grams {
+			t.Fatalf("expected %v grams on %s, got %#v", grams, date, attributed)
+		}
+	}
+}
+
+func TestLongGapWithLateFirstFoodIsStillProrated(t *testing.T) {
+	location := time.UTC
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
+	end := time.Date(2026, 12, 4, 12, 0, 0, 0, location)
+	firstFood := time.Date(2026, 12, 3, 12, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, firstFood, 96, location)
+
+	if len(attributed) != 2 || attributed["2026-12-03"] != 48 || attributed["2026-12-04"] != 48 {
+		t.Fatalf("expected the long measurement gap to be prorated across the food-availability window, got %#v", attributed)
+	}
+}
+
+func TestFortyEightHourGapStaysOnStartDate(t *testing.T) {
+	location := time.FixedZone("COT", -5*60*60)
+	start := time.Date(2026, 12, 14, 12, 0, 0, 0, location)
+	end := start.Add(48 * time.Hour)
+
+	attributed := attributeConsumption(start, end, start, 96, location)
+
+	if len(attributed) != 1 || attributed["2026-12-14"] != 96 {
+		t.Fatalf("expected the 48-hour interval to stay on the starting date, got %#v", attributed)
+	}
+}
+
+func TestLongGapSkipsNonexistentLocalDate(t *testing.T) {
+	location, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("timezone database unavailable: %v", err)
+	}
+	start := time.Date(2011, 12, 29, 6, 0, 0, 0, location)
+	end := time.Date(2012, 1, 1, 18, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, start, 120, location)
+
+	if len(attributed) != 3 || attributed["2011-12-29"] != 36 || attributed["2011-12-31"] != 48 || attributed["2012-01-01"] != 36 {
+		t.Fatalf("expected consumption only on existing local dates, got %#v", attributed)
+	}
+	if _, exists := attributed["2011-12-30"]; exists {
+		t.Fatalf("consumption was assigned to a nonexistent local date: %#v", attributed)
+	}
+}
+
+func TestLongGapUsesDateTransitionWhenMidnightIsSkipped(t *testing.T) {
+	location, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skipf("timezone database unavailable: %v", err)
+	}
+	start := time.Date(2016, 8, 13, 12, 0, 0, 0, location)
+	end := time.Date(2016, 8, 16, 12, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, start, 142, location)
+
+	want := map[string]float64{
+		"2016-08-13": 24,
+		"2016-08-14": 46,
+		"2016-08-15": 48,
+		"2016-08-16": 24,
+	}
+	if len(attributed) != len(want) {
+		t.Fatalf("expected %d local dates, got %#v", len(want), attributed)
+	}
+	for date, grams := range want {
+		if attributed[date] != grams {
+			t.Fatalf("expected %v grams on %s, got %#v", grams, date, attributed)
+		}
+	}
+}
+
 func TestZeroConsumptionKeepsMeasuredDay(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)

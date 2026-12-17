@@ -94,10 +94,9 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 			coverageDays += hours / 24
 		}
 		if hours > 0 {
-			// Daily readings answer "how much was eaten in the last day?" rather
-			// than calendar-day accounting. Attribute the whole interval to the
-			// day it started; for a normal afternoon-to-afternoon reading that is
-			// yesterday, even when the interval crosses midnight.
+			// Normal daily readings answer "how much was eaten in the last day?"
+			// and stay assigned to the day they started. Gaps over 48 hours are
+			// prorated across the local dates they actually cover.
 			attributionStart := start.MeasuredAt
 			includeConsumption := true
 			if start.FoodWeightG <= 0 && consumed > 0 {
@@ -108,6 +107,7 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if includeConsumption {
+				estimated := consumed > 0 && end.MeasuredAt.Sub(start.MeasuredAt).Hours() > 48
 				for dateKey, consumedOnDate := range attributeConsumption(start.MeasuredAt, end.MeasuredAt, attributionStart, consumed, s.location) {
 					daily := dailyByDate[dateKey]
 					if daily == nil {
@@ -116,6 +116,7 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 					}
 					daily.ConsumedG += consumedOnDate
 					daily.Measurements++
+					daily.Estimated = daily.Estimated || estimated
 				}
 			}
 		}
@@ -336,8 +337,57 @@ func attributeConsumption(start, end, availabilityStart time.Time, consumed floa
 	if !end.After(availabilityStart) {
 		return result
 	}
-	result[availabilityStart.In(location).Format("2006-01-02")] = consumed
+	measurementHours := end.Sub(start).Hours()
+	availabilityHours := end.Sub(availabilityStart).Hours()
+	if measurementHours <= 48 {
+		result[availabilityStart.In(location).Format("2006-01-02")] = consumed
+		return result
+	}
+
+	cursor := availabilityStart.In(location)
+	localEnd := end.In(location)
+	for cursor.Before(localEnd) {
+		next := nextLocalDateStart(cursor, location)
+		if !next.After(cursor) {
+			next = localEnd
+		}
+		if next.After(localEnd) {
+			next = localEnd
+		}
+		hoursInDay := next.Sub(cursor).Hours()
+		if hoursInDay > 0 {
+			result[cursor.Format("2006-01-02")] += consumed * hoursInDay / availabilityHours
+		}
+		cursor = next
+	}
 	return result
+}
+
+func nextLocalDateStart(after time.Time, location *time.Location) time.Time {
+	after = after.In(location)
+	year, month, day := after.Date()
+	probe := after.Truncate(time.Hour)
+	for range 72 {
+		probe = probe.Add(time.Hour)
+		probeYear, probeMonth, probeDay := probe.In(location).Date()
+		if probeYear == year && probeMonth == month && probeDay == day {
+			continue
+		}
+
+		low := probe.Add(-time.Hour)
+		high := probe
+		for range 60 {
+			mid := low.Add(high.Sub(low) / 2)
+			midYear, midMonth, midDay := mid.In(location).Date()
+			if midYear == year && midMonth == month && midDay == day {
+				low = mid
+			} else {
+				high = mid
+			}
+		}
+		return high
+	}
+	return after.Add(24 * time.Hour)
 }
 
 type foodOccurrence struct {

@@ -170,6 +170,7 @@ type DailyConsumption struct {
 	DispensedG   float64 `json:"dispensed_g"`
 	Portions     int     `json:"portions"`
 	Measurements int     `json:"measurements"`
+	Estimated    bool    `json:"estimated"`
 }
 
 type CatSummary struct {
