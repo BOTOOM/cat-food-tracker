@@ -370,9 +370,22 @@ func nextLocalDateStart(after time.Time, location *time.Location) time.Time {
 	for range 72 {
 		probe = probe.Add(time.Hour)
 		probeYear, probeMonth, probeDay := probe.In(location).Date()
-		if probeYear != year || probeMonth != month || probeDay != day {
-			return time.Date(probeYear, probeMonth, probeDay, 0, 0, 0, 0, location)
+		if probeYear == year && probeMonth == month && probeDay == day {
+			continue
 		}
+
+		low := probe.Add(-time.Hour)
+		high := probe
+		for range 60 {
+			mid := low.Add(high.Sub(low) / 2)
+			midYear, midMonth, midDay := mid.In(location).Date()
+			if midYear == year && midMonth == month && midDay == day {
+				low = mid
+			} else {
+				high = mid
+			}
+		}
+		return high
 	}
 	return after.Add(24 * time.Hour)
 }

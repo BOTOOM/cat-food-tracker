@@ -149,6 +149,32 @@ func TestLongGapSkipsNonexistentLocalDate(t *testing.T) {
 	}
 }
 
+func TestLongGapUsesDateTransitionWhenMidnightIsSkipped(t *testing.T) {
+	location, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skipf("timezone database unavailable: %v", err)
+	}
+	start := time.Date(2016, 8, 13, 12, 0, 0, 0, location)
+	end := time.Date(2016, 8, 16, 12, 0, 0, 0, location)
+
+	attributed := attributeConsumption(start, end, start, 142, location)
+
+	want := map[string]float64{
+		"2016-08-13": 24,
+		"2016-08-14": 46,
+		"2016-08-15": 48,
+		"2016-08-16": 24,
+	}
+	if len(attributed) != len(want) {
+		t.Fatalf("expected %d local dates, got %#v", len(want), attributed)
+	}
+	for date, grams := range want {
+		if attributed[date] != grams {
+			t.Fatalf("expected %v grams on %s, got %#v", grams, date, attributed)
+		}
+	}
+}
+
 func TestZeroConsumptionKeepsMeasuredDay(t *testing.T) {
 	location := time.UTC
 	start := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
