@@ -310,8 +310,12 @@ class _CatCardState extends State<CatCard> {
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final key = _dateKey(yesterday);
     for (final day in summary.daily) {
-      if (day.date == key && day.consumedG >= 0 && day.measurements > 0) {
+      if (day.date != key) continue;
+      if (day.consumedG >= 0 && day.measurements > 0) {
         return formatGrams(day.totalConsumedG);
+      }
+      if (day.wetConsumedG > 0) {
+        return 'H ${formatGrams(day.wetConsumedG)}';
       }
     }
     return 'Sin datos';

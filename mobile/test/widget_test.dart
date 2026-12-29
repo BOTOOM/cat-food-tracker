@@ -57,24 +57,29 @@ void main() {
     'historical weekday averages use four prior weeks and ignore unknowns',
     () {
       const monday = '2026-12-07';
-      DailyConsumption item(String date, double consumed, int measurements) =>
-          DailyConsumption(
-            date: date,
-            consumedG: consumed,
-            dispensedG: consumed,
-            portions: 1,
-            measurements: measurements,
-          );
+      DailyConsumption item(
+        String date,
+        double consumed,
+        int measurements, {
+        double wet = 0,
+      }) => DailyConsumption(
+        date: date,
+        consumedG: consumed,
+        wetConsumedG: wet,
+        dispensedG: consumed,
+        portions: 1,
+        measurements: measurements,
+      );
 
       final averages = historicalWeekdayAverages([
         item('2026-11-09', 40, 1),
         item('2026-11-16', 50, 1),
-        item('2026-11-23', 999, 0),
+        item('2026-11-23', 999, 0, wet: 30),
         item('2026-11-30', 60, 1),
         item(monday, 80, 1),
       ], DateTime(2026, 12, 7));
 
-      expect(averages[0], 50);
+      expect(averages[0], 45);
       expect(averages.sublist(1), everyElement(isNull));
     },
   );

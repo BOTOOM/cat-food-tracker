@@ -28,10 +28,11 @@ List<double?> historicalWeekdayAverages(
         currentWeekMonday.day - (7 * week) + weekdayIndex,
       );
       final item = byDate[_dateKey(day)];
-      if (item == null || item.consumedG < 0 || item.measurements == 0) {
-        continue;
-      }
-      total += item.totalConsumedG;
+      if (item == null) continue;
+      final dryKnown = item.consumedG >= 0 && item.measurements > 0;
+      final wet = item.wetConsumedG < 0 ? 0.0 : item.wetConsumedG;
+      if (!dryKnown && wet <= 0) continue;
+      total += (dryKnown ? item.consumedG : 0) + wet;
       count++;
     }
     return count == 0 ? null : total / count;
