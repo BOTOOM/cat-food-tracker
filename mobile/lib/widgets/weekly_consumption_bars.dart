@@ -74,44 +74,46 @@ class WeeklyConsumptionBars extends StatelessWidget {
       builder: (context) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Detalle del ${formatDate(day)}',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 14),
-              _ConsumptionDetailRow(
-                label: 'Comida seca',
-                value: value.dryKnown
-                    ? formatGrams(value.dryG)
-                    : 'Sin medición de pepitas',
-              ),
-              _ConsumptionDetailRow(
-                label: 'Comida húmeda',
-                value: formatGrams(value.wetG),
-              ),
-              _ConsumptionDetailRow(
-                label: 'Total conocido',
-                value: formatGrams(value.visibleTotal),
-                emphasize: true,
-              ),
-              _ConsumptionDetailRow(
-                label: 'Promedio de pepitas',
-                value: averageG == null
-                    ? 'Sin datos históricos'
-                    : formatGrams(averageG),
-              ),
-              if (value.estimated) ...[
-                const SizedBox(height: 10),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  'La parte seca está estimada por un hueco de medición mayor a 48 horas.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  'Detalle del ${formatDate(day)}',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
+                const SizedBox(height: 14),
+                _ConsumptionDetailRow(
+                  label: 'Comida seca',
+                  value: value.dryKnown
+                      ? formatGrams(value.dryG)
+                      : 'Sin medición de pepitas',
+                ),
+                _ConsumptionDetailRow(
+                  label: 'Comida húmeda',
+                  value: formatGrams(value.wetG),
+                ),
+                _ConsumptionDetailRow(
+                  label: 'Total conocido',
+                  value: formatGrams(value.visibleTotal),
+                  emphasize: true,
+                ),
+                _ConsumptionDetailRow(
+                  label: 'Promedio de pepitas',
+                  value: averageG == null
+                      ? 'Sin datos históricos'
+                      : formatGrams(averageG),
+                ),
+                if (value.estimated) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'La parte seca está estimada por un hueco de medición mayor a 48 horas.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
