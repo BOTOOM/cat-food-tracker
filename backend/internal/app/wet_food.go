@@ -259,7 +259,19 @@ func (s *Server) handleUpdateWetFoodEntry(w http.ResponseWriter, r *http.Request
 	if input.MeasuredAt.IsZero() {
 		input.MeasuredAt = time.Now()
 	}
-	emptyWeight, err := s.activeWetFoodDishWeight(r, input.DishID)
+	var currentDishID int64
+	if err := s.db.QueryRow(r.Context(), `SELECT dish_id FROM wet_food_entries WHERE id = $1`, id).Scan(&currentDishID); errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "wet food entry not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var emptyWeight float64
+	err = s.db.QueryRow(r.Context(), `
+		SELECT empty_weight_g FROM wet_food_dishes
+		WHERE id = $1 AND (active = TRUE OR id = $2)
+	`, input.DishID, currentDishID).Scan(&emptyWeight)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "wet food dish not found")
 		return

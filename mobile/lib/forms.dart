@@ -279,6 +279,18 @@ Future<bool> showWetFoodEntrySheet(
   WetFoodEntry? entry,
 }) async {
   final editing = entry != null;
+  final availableDishes = [...dishes];
+  if (entry != null &&
+      !availableDishes.any((dish) => dish.id == entry.dishId)) {
+    availableDishes.add(
+      WetFoodDish(
+        id: entry.dishId,
+        name: entry.dishName,
+        emptyWeightG: entry.emptyWeightG,
+        active: false,
+      ),
+    );
+  }
   final totalController = TextEditingController(
     text: entry == null ? '' : editableNumber(entry.totalWeightG),
   );
@@ -294,7 +306,7 @@ Future<bool> showWetFoodEntrySheet(
     showDragHandle: true,
     builder: (context) => StatefulBuilder(
       builder: (context, setSheetState) {
-        final selectedDish = dishes
+        final selectedDish = availableDishes
             .where((dish) => dish.id == selectedDishId)
             .firstOrNull;
         final total = double.tryParse(
@@ -315,11 +327,11 @@ Future<bool> showWetFoodEntrySheet(
                 prefixIcon: Icon(Icons.dinner_dining_outlined),
               ),
               items: [
-                for (final dish in dishes)
+                for (final dish in availableDishes)
                   DropdownMenuItem(
                     value: dish.id,
                     child: Text(
-                      '${dish.name} · vacío ${formatGrams(dish.emptyWeightG)}',
+                      '${dish.name}${dish.active ? '' : ' (eliminado)'} · vacío ${formatGrams(dish.emptyWeightG)}',
                     ),
                   ),
               ],
@@ -399,7 +411,7 @@ Future<bool> showWetFoodEntrySheet(
               onPressed: saving
                   ? null
                   : () async {
-                      final dish = dishes
+                      final dish = availableDishes
                           .where((item) => item.id == selectedDishId)
                           .firstOrNull;
                       final totalValue = double.tryParse(
