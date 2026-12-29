@@ -78,7 +78,7 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       dishes = await widget.api.listWetFoodDishes();
     } catch (_) {}
     if (!mounted) return;
-    final neededDishSetup = dishes.isEmpty;
+    final neededDishSetup = dishes.isEmpty && entry == null;
     if (neededDishSetup) {
       await showWetFoodDishManager(context, widget.api);
       dishes = await widget.api.listWetFoodDishes();
