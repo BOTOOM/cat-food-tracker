@@ -444,29 +444,44 @@ class _FoodTab extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  flex: 4,
-                  child: FilledButton.icon(
-                    onPressed: onMeasure,
-                    icon: const Icon(Icons.scale_outlined),
-                    label: const Text('Pesar plato'),
+                  child: SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onMeasure,
+                      icon: const Icon(Icons.scale_outlined),
+                      label: const Text('Pesar'),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  flex: 3,
-                  child: OutlinedButton.icon(
-                    onPressed: onWetMeasure,
-                    icon: const Icon(Icons.dinner_dining_outlined),
-                    label: const Text('Húmeda'),
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onWetMeasure,
+                      icon: const Icon(Icons.dinner_dining_outlined),
+                      label: const Text('Húmeda'),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  flex: 3,
-                  child: OutlinedButton.icon(
-                    onPressed: onPortionEvent,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Extra'),
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onPortionEvent,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Extra'),
+                    ),
                   ),
                 ),
               ],

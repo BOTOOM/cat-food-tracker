@@ -143,7 +143,7 @@ Each measurement defaults to the current time in the app, but the user can chang
 
 The summary endpoint also calculates:
 
-- daily chart consumption with stacked dry/wet-food bars, visible separate dry and wet amounts, and a comparison line averaging the same weekday across the four prior complete weeks; dry-food measurement intervals up to 48 hours are assigned whole to the local date when they started, while longer gaps are prorated by hours across the local dates they cover and marked as estimated in the app
+- daily chart consumption with stacked dry/wet-food bars, visible separate dry and wet amounts, tappable per-day details, and a dry-food-only comparison line averaging the same weekday across the four prior complete weeks; dry-food measurement intervals up to 48 hours are assigned whole to the local date when they started, while longer gaps are prorated by hours across the local dates they cover and marked as estimated in the app
 - configured portions per day
 - configured grams per day
 - average daily consumption from valid measurement intervals

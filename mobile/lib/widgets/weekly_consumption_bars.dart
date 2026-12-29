@@ -28,11 +28,10 @@ List<double?> historicalWeekdayAverages(
         currentWeekMonday.day - (7 * week) + weekdayIndex,
       );
       final item = byDate[_dateKey(day)];
-      if (item == null) continue;
-      final dryKnown = item.consumedG >= 0 && item.measurements > 0;
-      final wet = item.wetConsumedG < 0 ? 0.0 : item.wetConsumedG;
-      if (!dryKnown && wet <= 0) continue;
-      total += (dryKnown ? item.consumedG : 0) + wet;
+      if (item == null || item.consumedG < 0 || item.measurements == 0) {
+        continue;
+      }
+      total += item.consumedG;
       count++;
     }
     return count == 0 ? null : total / count;
@@ -62,6 +61,62 @@ class WeeklyConsumptionBars extends StatelessWidget {
 
   static const _plotHeight = 112.0;
   static const _barMaxHeight = 78.0;
+
+  void _showDayDetail(
+    BuildContext context,
+    DateTime day,
+    _DayConsumption value,
+    double? averageG,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Detalle del ${formatDate(day)}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 14),
+              _ConsumptionDetailRow(
+                label: 'Comida seca',
+                value: value.dryKnown
+                    ? formatGrams(value.dryG)
+                    : 'Sin medición de pepitas',
+              ),
+              _ConsumptionDetailRow(
+                label: 'Comida húmeda',
+                value: formatGrams(value.wetG),
+              ),
+              _ConsumptionDetailRow(
+                label: 'Total conocido',
+                value: formatGrams(value.visibleTotal),
+                emphasize: true,
+              ),
+              _ConsumptionDetailRow(
+                label: 'Promedio de pepitas',
+                value: averageG == null
+                    ? 'Sin datos históricos'
+                    : formatGrams(averageG),
+              ),
+              if (value.estimated) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'La parte seca está estimada por un hueco de medición mayor a 48 horas.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +171,7 @@ class WeeklyConsumptionBars extends StatelessWidget {
                 const Icon(Icons.show_chart, size: 18, color: PetColors.mint),
                 const SizedBox(width: 4),
                 Text(
-                  'Promedio 4 semanas',
+                  'Promedio pepitas 4 semanas',
                   style: Theme.of(context).textTheme.labelMedium
                       ?.copyWith(color: PetColors.cocoa.withValues(alpha: .68)),
                 ),
@@ -133,7 +188,12 @@ class WeeklyConsumptionBars extends StatelessWidget {
                   ?.copyWith(color: PetColors.cocoa.withValues(alpha: .58)),
             ),
           ),
-        const SizedBox(height: 8),
+        Text(
+          'Toca una barra para ver el detalle exacto.',
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: PetColors.cocoa.withValues(alpha: .58)),
+        ),
+        const SizedBox(height: 6),
         SizedBox(
           height: _plotHeight + (hasWet ? 72 : 52),
           child: Column(
@@ -148,31 +208,42 @@ class WeeklyConsumptionBars extends StatelessWidget {
                       children: [
                         for (var index = 0; index < 7; index++)
                           Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                SizedBox(
-                                  height: 20,
-                                  child: Text(
-                                    values[index] == null
-                                        ? ''
-                                        : values[index]!.dryKnown
-                                        ? '${values[index]!.estimated ? '~' : ''}${formatGrams(values[index]!.visibleTotal)}'
-                                        : 'H ${formatGrams(values[index]!.wetG)}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: values[index] == null
+                                  ? null
+                                  : () => _showDayDetail(
+                                      context,
+                                      days[index],
+                                      values[index]!,
+                                      averages[index],
+                                    ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  SizedBox(
+                                    height: 20,
+                                    child: Text(
+                                      values[index] == null
+                                          ? ''
+                                          : values[index]!.dryKnown
+                                          ? '${values[index]!.estimated ? '~' : ''}${formatGrams(values[index]!.visibleTotal)}'
+                                          : 'H ${formatGrams(values[index]!.wetG)}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                _StackedConsumptionBar(
-                                  value: values[index],
-                                  maxValue: maxValue,
-                                  maxHeight: _barMaxHeight,
-                                  isToday: index + 1 == today.weekday,
-                                  isFuture: index + 1 > today.weekday,
-                                ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  _StackedConsumptionBar(
+                                    value: values[index],
+                                    maxValue: maxValue,
+                                    maxHeight: _barMaxHeight,
+                                    isToday: index + 1 == today.weekday,
+                                    isFuture: index + 1 > today.weekday,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                       ],
@@ -239,6 +310,34 @@ class WeeklyConsumptionBars extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ConsumptionDetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool emphasize;
+
+  const _ConsumptionDetailRow({
+    required this.label,
+    required this.value,
+    this.emphasize = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textStyle = emphasize
+        ? Theme.of(context).textTheme.titleMedium
+        : Theme.of(context).textTheme.bodyLarge;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: textStyle)),
+          Text(value, style: textStyle),
+        ],
+      ),
     );
   }
 }

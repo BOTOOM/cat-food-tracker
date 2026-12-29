@@ -79,7 +79,7 @@ void main() {
         item(monday, 80, 1),
       ], DateTime(2026, 12, 7));
 
-      expect(averages[0], 45);
+      expect(averages[0], 50);
       expect(averages.sublist(1), everyElement(isNull));
     },
   );
@@ -172,5 +172,13 @@ void main() {
     expect(find.text('S20 H10'), findsOneWidget);
     expect(find.textContaining('estimado por hueco'), findsOneWidget);
     expect(find.text('${monday.day}'), findsWidgets);
+
+    await tester.tap(find.text('20 g'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Detalle del'), findsOneWidget);
+    expect(find.text('Comida seca'), findsOneWidget);
+    expect(find.text('Comida húmeda'), findsOneWidget);
+    expect(find.text('Total conocido'), findsOneWidget);
+    expect(find.text('Promedio de pepitas'), findsOneWidget);
   });
 }
