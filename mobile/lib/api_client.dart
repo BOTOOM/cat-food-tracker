@@ -491,6 +491,99 @@ class ApiClient {
     return Incident.fromJson(data);
   }
 
+  Future<List<WetFoodDish>> listWetFoodDishes() async => _list(
+    await _request('GET', '/api/wet-food-dishes'),
+    WetFoodDish.fromJson,
+  );
+
+  Future<WetFoodDish> createWetFoodDish({
+    required String name,
+    required double emptyWeightG,
+  }) async {
+    final data = await _request(
+      'POST',
+      '/api/wet-food-dishes',
+      body: {'name': name, 'empty_weight_g': emptyWeightG},
+    );
+    return WetFoodDish.fromJson(data);
+  }
+
+  Future<WetFoodDish> updateWetFoodDish({
+    required int id,
+    required String name,
+    required double emptyWeightG,
+  }) async {
+    final data = await _request(
+      'PUT',
+      '/api/wet-food-dishes/$id',
+      body: {'name': name, 'empty_weight_g': emptyWeightG},
+    );
+    return WetFoodDish.fromJson(data);
+  }
+
+  Future<void> deleteWetFoodDish(int id) =>
+      _request('DELETE', '/api/wet-food-dishes/$id');
+
+  Future<List<WetFoodEntry>> listWetFoodEntries(int catId) async => _list(
+    await _request('GET', '/api/cats/$catId/wet-food-entries'),
+    WetFoodEntry.fromJson,
+  );
+
+  Map<String, dynamic> _wetFoodEntryBody({
+    required int dishId,
+    required DateTime measuredAt,
+    required double totalWeightG,
+    required String notes,
+  }) => {
+    'dish_id': dishId,
+    'measured_at': _utc(measuredAt),
+    'total_weight_g': totalWeightG,
+    'notes': notes,
+  };
+
+  Future<WetFoodEntry> createWetFoodEntry({
+    required int catId,
+    required int dishId,
+    required DateTime measuredAt,
+    required double totalWeightG,
+    String notes = '',
+  }) async {
+    final data = await _request(
+      'POST',
+      '/api/cats/$catId/wet-food-entries',
+      body: _wetFoodEntryBody(
+        dishId: dishId,
+        measuredAt: measuredAt,
+        totalWeightG: totalWeightG,
+        notes: notes,
+      ),
+    );
+    return WetFoodEntry.fromJson(data);
+  }
+
+  Future<WetFoodEntry> updateWetFoodEntry({
+    required int id,
+    required int dishId,
+    required DateTime measuredAt,
+    required double totalWeightG,
+    String notes = '',
+  }) async {
+    final data = await _request(
+      'PUT',
+      '/api/wet-food-entries/$id',
+      body: _wetFoodEntryBody(
+        dishId: dishId,
+        measuredAt: measuredAt,
+        totalWeightG: totalWeightG,
+        notes: notes,
+      ),
+    );
+    return WetFoodEntry.fromJson(data);
+  }
+
+  Future<void> deleteWetFoodEntry(int id) =>
+      _request('DELETE', '/api/wet-food-entries/$id');
+
   Future<CatSummary> catSummary(int catId, {int days = 30}) async =>
       CatSummary.fromJson(
         await _request(

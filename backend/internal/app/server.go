@@ -55,6 +55,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/cat-weights/{id}", s.handleUpdateCatWeight)
 	mux.HandleFunc("DELETE /api/cat-weights/{id}", s.handleDeleteCatWeight)
 
+	mux.HandleFunc("GET /api/wet-food-dishes", s.handleListWetFoodDishes)
+	mux.HandleFunc("POST /api/wet-food-dishes", s.handleCreateWetFoodDish)
+	mux.HandleFunc("PUT /api/wet-food-dishes/{id}", s.handleUpdateWetFoodDish)
+	mux.HandleFunc("DELETE /api/wet-food-dishes/{id}", s.handleDeleteWetFoodDish)
+	mux.HandleFunc("GET /api/cats/{id}/wet-food-entries", s.handleListWetFoodEntries)
+	mux.HandleFunc("POST /api/cats/{id}/wet-food-entries", s.handleCreateWetFoodEntry)
+	mux.HandleFunc("PUT /api/wet-food-entries/{id}", s.handleUpdateWetFoodEntry)
+	mux.HandleFunc("DELETE /api/wet-food-entries/{id}", s.handleDeleteWetFoodEntry)
+
 	mux.HandleFunc("GET /api/cats/{id}/health-records", s.handleListHealthRecords)
 	mux.HandleFunc("POST /api/cats/{id}/health-records", s.handleCreateHealthRecord)
 	mux.HandleFunc("PUT /api/health-records/{id}", s.handleUpdateHealthRecord)

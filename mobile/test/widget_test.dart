@@ -36,6 +36,8 @@ void main() {
         {
           'date': '2026-12-02',
           'consumed_g': 18.5,
+          'wet_consumed_g': 12,
+          'total_consumed_g': 30.5,
           'dispensed_g': 20,
           'portions': 2,
           'measurements': 2,
@@ -46,6 +48,8 @@ void main() {
 
     expect(summary.scheduledPortionsPerDay, 2);
     expect(summary.daily.single.consumedG, 18.5);
+    expect(summary.daily.single.wetConsumedG, 12);
+    expect(summary.daily.single.totalConsumedG, 30.5);
     expect(summary.daily.single.estimated, isTrue);
   });
 
@@ -53,19 +57,24 @@ void main() {
     'historical weekday averages use four prior weeks and ignore unknowns',
     () {
       const monday = '2026-12-07';
-      DailyConsumption item(String date, double consumed, int measurements) =>
-          DailyConsumption(
-            date: date,
-            consumedG: consumed,
-            dispensedG: consumed,
-            portions: 1,
-            measurements: measurements,
-          );
+      DailyConsumption item(
+        String date,
+        double consumed,
+        int measurements, {
+        double wet = 0,
+      }) => DailyConsumption(
+        date: date,
+        consumedG: consumed,
+        wetConsumedG: wet,
+        dispensedG: consumed,
+        portions: 1,
+        measurements: measurements,
+      );
 
       final averages = historicalWeekdayAverages([
         item('2026-11-09', 40, 1),
         item('2026-11-16', 50, 1),
-        item('2026-11-23', 999, 0),
+        item('2026-11-23', 999, 0, wet: 30),
         item('2026-11-30', 60, 1),
         item(monday, 80, 1),
       ], DateTime(2026, 12, 7));
@@ -150,6 +159,7 @@ void main() {
                 dispensedG: 20,
                 portions: 2,
                 measurements: 1,
+                wetConsumedG: 10,
                 estimated: true,
               ),
             ],
@@ -158,8 +168,17 @@ void main() {
       ),
     );
     expect(find.text('20 g'), findsOneWidget);
-    expect(find.text('~20 g'), findsOneWidget);
+    expect(find.text('~30 g'), findsOneWidget);
+    expect(find.text('S20 H10'), findsOneWidget);
     expect(find.textContaining('estimado por hueco'), findsOneWidget);
     expect(find.text('${monday.day}'), findsWidgets);
+
+    await tester.tap(find.text('20 g'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Detalle del'), findsOneWidget);
+    expect(find.text('Comida seca'), findsOneWidget);
+    expect(find.text('Comida húmeda'), findsOneWidget);
+    expect(find.text('Total conocido'), findsOneWidget);
+    expect(find.text('Promedio de pepitas'), findsOneWidget);
   });
 }

@@ -48,6 +48,11 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	wetByDate, err := s.wetFoodConsumptionByDate(r, catID, from, to)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 
 	intervals := make([]ConsumptionInterval, 0)
 	dailyByDate := make(map[string]*DailyConsumption)
@@ -139,6 +144,14 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 			daily.Portions += item.portions
 		}
 	}
+	for dateKey, grams := range wetByDate {
+		daily := dailyByDate[dateKey]
+		if daily == nil {
+			daily = &DailyConsumption{Date: dateKey}
+			dailyByDate[dateKey] = daily
+		}
+		daily.WetConsumedG += grams
+	}
 
 	// A short measurement gap (for example one hour after feeding) is not a
 	// representative full day. Only estimate daily consumption once the valid
@@ -158,6 +171,8 @@ func (s *Server) handleCatSummary(w http.ResponseWriter, r *http.Request) {
 	daily := make([]DailyConsumption, 0, len(dailyByDate))
 	for _, item := range dailyByDate {
 		item.ConsumedG = round2(item.ConsumedG)
+		item.WetConsumedG = round2(item.WetConsumedG)
+		item.TotalConsumedG = round2(item.ConsumedG + item.WetConsumedG)
 		item.DispensedG = round2(item.DispensedG)
 		daily = append(daily, *item)
 	}

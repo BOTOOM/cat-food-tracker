@@ -271,6 +271,484 @@ Future<bool> showBowlMeasurementSheet(
   return saved ?? false;
 }
 
+Future<bool> showWetFoodEntrySheet(
+  BuildContext context,
+  ApiClient api,
+  Cat cat,
+  List<WetFoodDish> dishes, {
+  WetFoodEntry? entry,
+}) async {
+  final editing = entry != null;
+  final availableDishes = [...dishes];
+  if (entry != null &&
+      !availableDishes.any((dish) => dish.id == entry.dishId)) {
+    availableDishes.add(
+      WetFoodDish(
+        id: entry.dishId,
+        name: entry.dishName,
+        emptyWeightG: entry.emptyWeightG,
+        active: false,
+      ),
+    );
+  }
+  final totalController = TextEditingController(
+    text: entry == null ? '' : editableNumber(entry.totalWeightG),
+  );
+  final notesController = TextEditingController(text: entry?.notes ?? '');
+  DateTime measuredAt = entry?.measuredAt.toLocal() ?? DateTime.now();
+  int? selectedDishId =
+      entry?.dishId ?? (dishes.isEmpty ? null : dishes.first.id);
+  bool saving = false;
+  String? errorText;
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheetState) {
+        final selectedDish = availableDishes
+            .where((dish) => dish.id == selectedDishId)
+            .firstOrNull;
+        final total = double.tryParse(
+          totalController.text.replaceAll(',', '.'),
+        );
+        final wetWeight = selectedDish == null || total == null
+            ? null
+            : total - selectedDish.emptyWeightG;
+        return sheetScaffold(
+          context,
+          editing ? 'Editar comida húmeda' : 'Registrar comida húmeda',
+          [
+            DropdownButtonFormField<int>(
+              initialValue: selectedDishId,
+              decoration: const InputDecoration(
+                labelText: 'Plato usado',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.dinner_dining_outlined),
+              ),
+              items: [
+                for (final dish in availableDishes)
+                  DropdownMenuItem(
+                    value: dish.id,
+                    child: Text(
+                      '${dish.name}${dish.active ? '' : ' (eliminado)'} · vacío ${formatGrams(dish.emptyWeightG)}',
+                    ),
+                  ),
+              ],
+              onChanged: saving
+                  ? null
+                  : (value) => setSheetState(() => selectedDishId = value),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: totalController,
+              autofocus: !editing,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => setSheetState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Peso total plato + comida húmeda (g)',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.scale_outlined),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                wetWeight == null
+                    ? 'La app calculará la comida húmeda restando el plato vacío.'
+                    : wetWeight < 0
+                    ? 'Faltan ${formatGrams(wetWeight.abs())} para llegar al peso del plato.'
+                    : 'Comida húmeda calculada: ${formatGrams(wetWeight)}',
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: const Text('Hora en que se sirvió'),
+              subtitle: Text(formatDateTime(measuredAt)),
+              trailing: TextButton(
+                onPressed: () async {
+                  final picked = await pickDateTime(context, measuredAt);
+                  if (picked != null) setSheetState(() => measuredAt = picked);
+                },
+                child: const Text('Cambiar'),
+              ),
+            ),
+            TextField(
+              controller: notesController,
+              decoration: const InputDecoration(
+                labelText: 'Nota (opcional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (errorText != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  errorText!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final dish = availableDishes
+                          .where((item) => item.id == selectedDishId)
+                          .firstOrNull;
+                      final totalValue = double.tryParse(
+                        totalController.text.replaceAll(',', '.'),
+                      );
+                      if (dish == null) {
+                        setSheetState(() => errorText = 'Selecciona un plato');
+                        return;
+                      }
+                      if (totalValue == null || totalValue < 0) {
+                        setSheetState(
+                          () => errorText = 'Ingresa un peso total válido',
+                        );
+                        return;
+                      }
+                      if (totalValue < dish.emptyWeightG) {
+                        setSheetState(
+                          () => errorText =
+                              'El total no puede ser menor que el plato vacío (${formatGrams(dish.emptyWeightG)})',
+                        );
+                        return;
+                      }
+                      setSheetState(() => saving = true);
+                      try {
+                        if (editing) {
+                          await api.updateWetFoodEntry(
+                            id: entry.id,
+                            dishId: dish.id,
+                            measuredAt: measuredAt,
+                            totalWeightG: totalValue,
+                            notes: notesController.text.trim(),
+                          );
+                        } else {
+                          await api.createWetFoodEntry(
+                            catId: cat.id,
+                            dishId: dish.id,
+                            measuredAt: measuredAt,
+                            totalWeightG: totalValue,
+                            notes: notesController.text.trim(),
+                          );
+                        }
+                        if (context.mounted) Navigator.of(context).pop(true);
+                      } catch (error) {
+                        if (context.mounted) {
+                          setSheetState(() => saving = false);
+                          setSheetState(
+                            () => errorText = 'No se pudo guardar: $error',
+                          );
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined),
+              label: Text(
+                saving
+                    ? 'Guardando...'
+                    : editing
+                    ? 'Guardar cambios'
+                    : 'Guardar comida húmeda',
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  return saved ?? false;
+}
+
+Future<bool> showWetFoodDishSheet(
+  BuildContext context,
+  ApiClient api, {
+  WetFoodDish? dish,
+}) async {
+  final editing = dish != null;
+  final nameController = TextEditingController(text: dish?.name ?? '');
+  final weightController = TextEditingController(
+    text: dish == null ? '' : editableNumber(dish.emptyWeightG),
+  );
+  bool saving = false;
+  String? errorText;
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheetState) => sheetScaffold(
+        context,
+        editing ? 'Editar plato' : 'Agregar plato',
+        [
+          TextField(
+            controller: nameController,
+            autofocus: !editing,
+            decoration: const InputDecoration(
+              labelText: 'Nombre del plato',
+              hintText: 'Ejemplo: vidrio azul, cerámica blanca',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: weightController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Peso del plato vacío (g)',
+              border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.scale_outlined),
+            ),
+          ),
+          if (errorText != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              errorText!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: saving
+                ? null
+                : () async {
+                    final name = nameController.text.trim();
+                    final weight = double.tryParse(
+                      weightController.text.replaceAll(',', '.'),
+                    );
+                    if (name.isEmpty) {
+                      setSheetState(() => errorText = 'Ingresa el nombre');
+                      return;
+                    }
+                    if (weight == null || weight < 0) {
+                      setSheetState(
+                        () => errorText = 'Ingresa un peso vacío válido',
+                      );
+                      return;
+                    }
+                    setSheetState(() => saving = true);
+                    try {
+                      if (editing) {
+                        await api.updateWetFoodDish(
+                          id: dish.id,
+                          name: name,
+                          emptyWeightG: weight,
+                        );
+                      } else {
+                        await api.createWetFoodDish(
+                          name: name,
+                          emptyWeightG: weight,
+                        );
+                      }
+                      if (context.mounted) Navigator.of(context).pop(true);
+                    } catch (error) {
+                      if (context.mounted) {
+                        setSheetState(() => saving = false);
+                        setSheetState(
+                          () => errorText = 'No se pudo guardar: $error',
+                        );
+                      }
+                    }
+                  },
+            icon: const Icon(Icons.save_outlined),
+            label: Text(saving ? 'Guardando...' : 'Guardar plato'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return saved ?? false;
+}
+
+Future<void> showWetFoodDishManager(BuildContext context, ApiClient api) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => _WetFoodDishManager(api: api),
+  );
+}
+
+class _WetFoodDishManager extends StatefulWidget {
+  final ApiClient api;
+
+  const _WetFoodDishManager({required this.api});
+
+  @override
+  State<_WetFoodDishManager> createState() => _WetFoodDishManagerState();
+}
+
+class _WetFoodDishManagerState extends State<_WetFoodDishManager> {
+  late Future<List<WetFoodDish>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  void _reload() {
+    setState(() {
+      _future = widget.api.listWetFoodDishes();
+    });
+  }
+
+  Future<void> _deleteDish(WetFoodDish dish) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar plato'),
+        content: Text(
+          '¿Eliminar "${dish.name}"? Los registros históricos conservarán sus datos.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.api.deleteWetFoodDish(dish.id);
+      _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('No se pudo eliminar: $error')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 8,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * .72,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Platos de comida húmeda',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Agregar plato',
+                  onPressed: () async {
+                    if (await showWetFoodDishSheet(context, widget.api)) {
+                      _reload();
+                    }
+                  },
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: FutureBuilder<List<WetFoodDish>>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(child: Text(snapshot.error.toString()));
+                  }
+                  final dishes = snapshot.data ?? [];
+                  if (dishes.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Todavía no hay platos registrados.'),
+                    );
+                  }
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: dishes.length,
+                    itemBuilder: (context, index) {
+                      final dish = dishes[index];
+                      return Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.dinner_dining_outlined),
+                          title: Text(dish.name),
+                          subtitle: Text(
+                            'Vacío: ${formatGrams(dish.emptyWeightG)}',
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Editar',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () async {
+                                  if (await showWetFoodDishSheet(
+                                    context,
+                                    widget.api,
+                                    dish: dish,
+                                  )) {
+                                    _reload();
+                                  }
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'Eliminar',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => _deleteDish(dish),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 Future<bool> showScheduleSheet(
   BuildContext context,
   ApiClient api,

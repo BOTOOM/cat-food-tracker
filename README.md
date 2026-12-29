@@ -32,6 +32,8 @@ docker-compose.yml
 - Bowl measurements: scale reading of bowl + food at a specific time
 - Feeder schedule: dispensing times, portions per time, grams per portion
 - Manual/refill portion events outside the programmed schedule
+- Wet-food dish types shared by both cats, including each dish's empty weight
+- Wet-food servings weighed as dish + food and assigned to the exact day they are served
 - Cat body weight over time
 - Health records for vaccines, surgeries/sterilization, medications, and deworming
 - Incidents/novelties such as vomiting, behavior changes, symptoms, bathroom/secretion irregularities, health, appetite, food notes, or other notes
@@ -141,7 +143,7 @@ Each measurement defaults to the current time in the app, but the user can chang
 
 The summary endpoint also calculates:
 
-- daily chart consumption with bars for the current week and a comparison line averaging the same weekday across the four prior complete weeks; measurement intervals up to 48 hours are assigned whole to the local date when they started, while longer gaps are prorated by hours across the local dates they cover and marked as estimated in the app
+- daily chart consumption with stacked dry/wet-food bars, visible separate dry and wet amounts, tappable per-day details, and a dry-food-only comparison line averaging the same weekday across the four prior complete weeks; dry-food measurement intervals up to 48 hours are assigned whole to the local date when they started, while longer gaps are prorated by hours across the local dates they cover and marked as estimated in the app
 - configured portions per day
 - configured grams per day
 - average daily consumption from valid measurement intervals
@@ -151,7 +153,13 @@ The summary endpoint also calculates:
 latest food weight + scheduled grams per day - average consumed grams per day
 ```
 
-The daily average and projection only appear after valid measurement intervals cover at least 19.2 hours (80% of a day). This avoids treating a short post-feeding gap as representative of a full day. If the projection is negative, the app shows zero remaining food plus the estimated missing grams.
+Wet-food servings are not prorated. The app receives the total scale weight of dish + wet food, subtracts the selected dish's empty weight, and assigns the resulting grams to the local date/time when the food was served:
+
+```text
+wet food grams = total scale weight - selected empty dish weight
+```
+
+The daily average and projection only appear after valid dry-food measurement intervals cover at least 19.2 hours (80% of a day). They remain dry-food estimates used to project the feeder bowl. This avoids treating a short post-feeding gap as representative of a full day. If the projection is negative, the app shows zero remaining food plus the estimated missing grams.
 
 Historical calculations use feeding-schedule versions. Creating, editing, deactivating, or deleting a schedule closes the previous version at that moment and applies the new configuration only from then forward. Manual extra/refill events are stored separately and are included. Non-zero negative portion events are also valid corrections and reduce dispensed food in the calculation.
 
@@ -170,6 +178,10 @@ All endpoints except `/health` require `Authorization: Bearer <API_TOKEN>`.
 - `PUT/DELETE /api/portion-events/{id}`
 - `GET/POST /api/cats/{id}/cat-weights`
 - `PUT/DELETE /api/cat-weights/{id}`
+- `GET/POST /api/wet-food-dishes`
+- `PUT/DELETE /api/wet-food-dishes/{id}`
+- `GET/POST /api/cats/{id}/wet-food-entries`
+- `PUT/DELETE /api/wet-food-entries/{id}`
 - `GET/POST /api/cats/{id}/health-records`
 - `PUT/DELETE /api/health-records/{id}`
 - `GET/POST /api/incidents`

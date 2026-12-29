@@ -48,6 +48,8 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       widget.api.listCatWeights(widget.cat.id),
       widget.api.listIncidents(catId: widget.cat.id),
       widget.api.listHealthRecords(widget.cat.id),
+      widget.api.listWetFoodEntries(widget.cat.id),
+      widget.api.listWetFoodDishes(),
     ]);
     return _DetailData(
       summary: results[0] as CatSummary,
@@ -58,11 +60,40 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
       weights: results[5] as List<CatWeight>,
       incidents: results[6] as List<Incident>,
       healthRecords: results[7] as List<HealthRecord>,
+      wetFoodEntries: results[8] as List<WetFoodEntry>,
+      wetFoodDishes: results[9] as List<WetFoodDish>,
     );
   }
 
   Future<void> _run(Future<bool> Function() action) async {
     if (await action()) _reload();
+  }
+
+  Future<void> _openWetFoodEntry(
+    _DetailData data, {
+    WetFoodEntry? entry,
+  }) async {
+    var dishes = data.wetFoodDishes;
+    final neededDishSetup = dishes.isEmpty;
+    if (neededDishSetup) {
+      await showWetFoodDishManager(context, widget.api);
+      dishes = await widget.api.listWetFoodDishes();
+      if (!mounted) return;
+      if (dishes.isEmpty) {
+        _reload();
+        return;
+      }
+      _reload();
+    }
+    await _run(
+      () => showWetFoodEntrySheet(
+        context,
+        widget.api,
+        widget.cat,
+        dishes,
+        entry: entry,
+      ),
+    );
   }
 
   Future<void> _confirmDelete(
@@ -222,6 +253,17 @@ class _CatDetailScreenState extends State<CatDetailScreen> {
                     'el pesaje del ${formatDateTime(measurement.measuredAt)}',
                     () => widget.api.deleteBowlMeasurement(measurement.id),
                   ),
+                  onWetMeasure: () => _openWetFoodEntry(data),
+                  onManageWetDishes: () async {
+                    await showWetFoodDishManager(context, widget.api);
+                    if (mounted) _reload();
+                  },
+                  onEditWetEntry: (entry) =>
+                      _openWetFoodEntry(data, entry: entry),
+                  onDeleteWetEntry: (entry) => _confirmDelete(
+                    'la comida húmeda del ${formatDateTime(entry.measuredAt)}',
+                    () => widget.api.deleteWetFoodEntry(entry.id),
+                  ),
                 ),
                 _SchedulesTab(
                   data: data,
@@ -337,6 +379,8 @@ class _DetailData {
   final List<CatWeight> weights;
   final List<Incident> incidents;
   final List<HealthRecord> healthRecords;
+  final List<WetFoodEntry> wetFoodEntries;
+  final List<WetFoodDish> wetFoodDishes;
 
   _DetailData({
     required this.summary,
@@ -347,6 +391,8 @@ class _DetailData {
     required this.weights,
     required this.incidents,
     required this.healthRecords,
+    required this.wetFoodEntries,
+    required this.wetFoodDishes,
   });
 }
 
@@ -355,16 +401,24 @@ class _FoodTab extends StatelessWidget {
   final _DetailData data;
   final VoidCallback onMeasure;
   final VoidCallback onPortionEvent;
+  final VoidCallback onWetMeasure;
+  final VoidCallback onManageWetDishes;
   final void Function(BowlMeasurement measurement) onEditMeasurement;
   final void Function(BowlMeasurement measurement) onDeleteMeasurement;
+  final void Function(WetFoodEntry entry) onEditWetEntry;
+  final void Function(WetFoodEntry entry) onDeleteWetEntry;
 
   const _FoodTab({
     required this.cat,
     required this.data,
     required this.onMeasure,
     required this.onPortionEvent,
+    required this.onWetMeasure,
+    required this.onManageWetDishes,
     required this.onEditMeasurement,
     required this.onDeleteMeasurement,
+    required this.onEditWetEntry,
+    required this.onDeleteWetEntry,
   });
 
   @override
@@ -373,7 +427,7 @@ class _FoodTab extends StatelessWidget {
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 126),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             Text(
               'Consumo por día',
@@ -385,6 +439,52 @@ class _FoodTab extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
                 child: WeeklyConsumptionBars(daily: summary.daily),
               ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onMeasure,
+                      icon: const Icon(Icons.scale_outlined),
+                      label: const Text('Pesar'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onWetMeasure,
+                      icon: const Icon(Icons.dinner_dining_outlined),
+                      label: const Text('Húmeda'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onPortionEvent,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Extra'),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
             Text(
@@ -418,6 +518,64 @@ class _FoodTab extends StatelessWidget {
                       '${formatDateTime(interval.startMeasuredAt)} → ${formatDateTime(interval.endMeasuredAt)}\nDispensado: ${formatGrams(interval.dispensedG)} · ${interval.scheduledPortions + interval.manualPortions} porciones',
                     ),
                     isThreeLine: true,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Comida húmeda',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: onManageWetDishes,
+                  icon: const Icon(Icons.dinner_dining_outlined, size: 18),
+                  label: const Text('Platos'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (data.wetFoodEntries.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    data.wetFoodDishes.isEmpty
+                        ? 'Primero registra un plato con su peso vacío; luego podrás pesar la comida húmeda.'
+                        : 'Todavía no hay registros de comida húmeda.',
+                  ),
+                ),
+              )
+            else
+              ...data.wetFoodEntries.map(
+                (entry) => Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.dinner_dining_outlined),
+                    title: Text(
+                      '${formatGrams(entry.wetFoodWeightG)} de comida húmeda · ${entry.dishName}',
+                    ),
+                    subtitle: Text(
+                      'Total ${formatGrams(entry.totalWeightG)} · plato ${formatGrams(entry.emptyWeightG)}\n${formatDateTime(entry.measuredAt)}${entry.notes.isEmpty ? '' : '\n${entry.notes}'}',
+                    ),
+                    isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Editar',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => onEditWetEntry(entry),
+                        ),
+                        IconButton(
+                          tooltip: 'Eliminar',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => onDeleteWetEntry(entry),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -464,27 +622,6 @@ class _FoodTab extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-        Positioned(
-          right: 16,
-          bottom: 92,
-          child: FloatingActionButton.small(
-            heroTag: 'food-portion-add',
-            backgroundColor: const Color(0xFFF1C9CD),
-            foregroundColor: PetColors.cocoa,
-            tooltip: 'Agregar comida extra',
-            onPressed: onPortionEvent,
-            child: const Icon(Icons.add),
-          ),
-        ),
-        Positioned(
-          right: 16,
-          bottom: 18,
-          child: FilledButton.icon(
-            onPressed: onMeasure,
-            icon: const Icon(Icons.scale_outlined),
-            label: const Text('Pesar plato'),
-          ),
         ),
       ],
     );
