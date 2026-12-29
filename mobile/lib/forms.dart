@@ -351,20 +351,25 @@ Future<bool> showWetFoodEntrySheet(
                     : () async {
                         await showWetFoodDishManager(context, api);
                         try {
-                          final refreshedDishes = await api.listWetFoodDishes();
+                          final refreshedDishes = await api.listWetFoodDishes(
+                            includeInactive: true,
+                          );
                           if (!context.mounted) return;
                           setSheetState(() {
                             availableDishes
                               ..clear()
-                              ..addAll(refreshedDishes);
+                              ..addAll(
+                                refreshedDishes.where(
+                                  (dish) =>
+                                      dish.active || dish.id == entry?.dishId,
+                                ),
+                              );
                             ensureOriginalDishAvailable();
-                            if (selectedDishId == null ||
+                            if (selectedDishId != null &&
                                 !availableDishes.any(
                                   (dish) => dish.id == selectedDishId,
                                 )) {
-                              selectedDishId = availableDishes.isEmpty
-                                  ? null
-                                  : availableDishes.first.id;
+                              selectedDishId = null;
                             }
                           });
                         } catch (error) {

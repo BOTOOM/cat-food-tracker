@@ -28,7 +28,11 @@ func validateWetFoodDishInput(input WetFoodDishInput) error {
 }
 
 func (s *Server) handleListWetFoodDishes(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query(r.Context(), wetFoodDishSelect+` WHERE active = TRUE ORDER BY lower(name)`)
+	query := wetFoodDishSelect + ` WHERE active = TRUE`
+	if r.URL.Query().Get("include_inactive") == "true" {
+		query = wetFoodDishSelect
+	}
+	rows, err := s.db.Query(r.Context(), query+` ORDER BY lower(name)`)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

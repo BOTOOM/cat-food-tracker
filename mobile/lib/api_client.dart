@@ -491,8 +491,13 @@ class ApiClient {
     return Incident.fromJson(data);
   }
 
-  Future<List<WetFoodDish>> listWetFoodDishes() async => _list(
-    await _request('GET', '/api/wet-food-dishes'),
+  Future<List<WetFoodDish>> listWetFoodDishes({
+    bool includeInactive = false,
+  }) async => _list(
+    await _request(
+      'GET',
+      '/api/wet-food-dishes${includeInactive ? '?include_inactive=true' : ''}',
+    ),
     WetFoodDish.fromJson,
   );
 
