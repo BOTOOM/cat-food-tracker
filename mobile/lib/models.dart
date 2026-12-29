@@ -203,6 +203,63 @@ class CatWeight {
   );
 }
 
+class WetFoodDish {
+  final int id;
+  final String name;
+  final double emptyWeightG;
+  final bool active;
+
+  WetFoodDish({
+    required this.id,
+    required this.name,
+    required this.emptyWeightG,
+    required this.active,
+  });
+
+  factory WetFoodDish.fromJson(Map<String, dynamic> json) => WetFoodDish(
+    id: json['id'] as int,
+    name: json['name'] ?? '',
+    emptyWeightG: asDouble(json['empty_weight_g']),
+    active: json['active'] ?? true,
+  );
+}
+
+class WetFoodEntry {
+  final int id;
+  final int catId;
+  final int dishId;
+  final String dishName;
+  final double emptyWeightG;
+  final DateTime measuredAt;
+  final double totalWeightG;
+  final double wetFoodWeightG;
+  final String notes;
+
+  WetFoodEntry({
+    required this.id,
+    required this.catId,
+    required this.dishId,
+    required this.dishName,
+    required this.emptyWeightG,
+    required this.measuredAt,
+    required this.totalWeightG,
+    required this.wetFoodWeightG,
+    required this.notes,
+  });
+
+  factory WetFoodEntry.fromJson(Map<String, dynamic> json) => WetFoodEntry(
+    id: json['id'] as int,
+    catId: json['cat_id'] as int,
+    dishId: json['dish_id'] as int,
+    dishName: json['dish_name'] ?? '',
+    emptyWeightG: asDouble(json['empty_weight_g']),
+    measuredAt: asDateTime(json['measured_at']),
+    totalWeightG: asDouble(json['total_weight_g']),
+    wetFoodWeightG: asDouble(json['wet_food_weight_g']),
+    notes: json['notes'] ?? '',
+  );
+}
+
 class HealthRecord {
   final int id;
   final int catId;
@@ -271,6 +328,8 @@ class Incident {
 class DailyConsumption {
   final String date;
   final double consumedG;
+  final double wetConsumedG;
+  final double totalConsumedG;
   final double dispensedG;
   final int portions;
   final int measurements;
@@ -279,16 +338,22 @@ class DailyConsumption {
   DailyConsumption({
     required this.date,
     required this.consumedG,
+    this.wetConsumedG = 0,
+    double? totalConsumedG,
     required this.dispensedG,
     required this.portions,
     required this.measurements,
     this.estimated = false,
-  });
+  }) : totalConsumedG = totalConsumedG ?? consumedG + wetConsumedG;
 
   factory DailyConsumption.fromJson(Map<String, dynamic> json) =>
       DailyConsumption(
         date: json['date'] ?? '',
         consumedG: asDouble(json['consumed_g']),
+        wetConsumedG: asDouble(json['wet_consumed_g']),
+        totalConsumedG: json['total_consumed_g'] == null
+            ? null
+            : asDouble(json['total_consumed_g']),
         dispensedG: asDouble(json['dispensed_g']),
         portions: json['portions'] ?? 0,
         measurements: json['measurements'] ?? 0,

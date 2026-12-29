@@ -9,6 +9,9 @@ import '../utils.dart';
 String _dateKey(DateTime value) =>
     '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
+String _compactNumber(double value) =>
+    value.toStringAsFixed(value.truncateToDouble() == value ? 0 : 1);
+
 List<double?> historicalWeekdayAverages(
   List<DailyConsumption> daily,
   DateTime currentWeekMonday, {
@@ -28,11 +31,27 @@ List<double?> historicalWeekdayAverages(
       if (item == null || item.consumedG < 0 || item.measurements == 0) {
         continue;
       }
-      total += item.consumedG;
+      total += item.totalConsumedG;
       count++;
     }
     return count == 0 ? null : total / count;
   });
+}
+
+class _DayConsumption {
+  final double dryG;
+  final double wetG;
+  final bool dryKnown;
+  final bool estimated;
+
+  const _DayConsumption({
+    required this.dryG,
+    required this.wetG,
+    required this.dryKnown,
+    required this.estimated,
+  });
+
+  double get visibleTotal => (dryKnown ? dryG : 0) + wetG;
 }
 
 class WeeklyConsumptionBars extends StatelessWidget {
@@ -57,40 +76,54 @@ class WeeklyConsumptionBars extends StatelessWidget {
       (index) => DateTime(monday.year, monday.month, monday.day + index),
     );
     final byDate = {for (final item in daily) item.date: item};
-    final values = List<double?>.generate(7, (index) {
+    final values = List<_DayConsumption?>.generate(7, (index) {
       final item = byDate[_dateKey(days[index])];
-      if (item == null || item.consumedG < 0 || item.measurements == 0) {
-        return null;
-      }
-      return item.consumedG;
-    });
-    final estimated = List<bool>.generate(7, (index) {
-      final item = byDate[_dateKey(days[index])];
-      return values[index] != null && (item?.estimated ?? false);
+      if (item == null) return null;
+      final dryKnown = item.consumedG >= 0 && item.measurements > 0;
+      final wet = item.wetConsumedG < 0 ? 0.0 : item.wetConsumedG;
+      if (!dryKnown && wet <= 0) return null;
+      return _DayConsumption(
+        dryG: dryKnown ? item.consumedG : 0,
+        wetG: wet,
+        dryKnown: dryKnown,
+        estimated: item.estimated,
+      );
     });
     final averages = historicalWeekdayAverages(daily, monday);
     final maxValue = [
-      ...values.whereType<double>(),
+      ...values.map((item) => item?.visibleTotal ?? 0),
       ...averages.whereType<double>(),
     ].fold<double>(0, math.max);
     const labels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    final hasEstimated = values.any((item) => item?.estimated ?? false);
+    final hasWet = values.any((item) => (item?.wetG ?? 0) > 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Comida semanal', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Icon(Icons.show_chart, size: 18, color: PetColors.mint),
-            const SizedBox(width: 4),
-            Text(
-              'Promedio de las últimas 4 semanas',
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: PetColors.cocoa.withValues(alpha: .68)),
+            const _LegendSwatch(color: PetColors.coral, label: 'Seca'),
+            const _LegendSwatch(color: PetColors.honey, label: 'Húmeda'),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.show_chart, size: 18, color: PetColors.mint),
+                const SizedBox(width: 4),
+                Text(
+                  'Promedio 4 semanas',
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: PetColors.cocoa.withValues(alpha: .68)),
+                ),
+              ],
             ),
           ],
         ),
-        if (estimated.any((item) => item))
+        if (hasEstimated)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
@@ -101,7 +134,7 @@ class WeeklyConsumptionBars extends StatelessWidget {
           ),
         const SizedBox(height: 8),
         SizedBox(
-          height: _plotHeight + 52,
+          height: _plotHeight + (hasWet ? 72 : 52),
           child: Column(
             children: [
               SizedBox(
@@ -122,36 +155,21 @@ class WeeklyConsumptionBars extends StatelessWidget {
                                   child: Text(
                                     values[index] == null
                                         ? ''
-                                        : '${estimated[index] ? '~' : ''}${formatGrams(values[index]!)}',
+                                        : values[index]!.dryKnown
+                                        ? '${values[index]!.estimated ? '~' : ''}${formatGrams(values[index]!.visibleTotal)}'
+                                        : 'H ${formatGrams(values[index]!.wetG)}',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelMedium,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Container(
-                                  width: 34,
-                                  height: values[index] == null
-                                      ? 5
-                                      : _barMaxHeight *
-                                            values[index]! /
-                                            math.max(maxValue, 1),
-                                  decoration: BoxDecoration(
-                                    color: values[index] == null
-                                        ? PetColors.sand
-                                        : index + 1 > today.weekday
-                                        ? PetColors.sand
-                                        : PetColors.coral.withValues(
-                                            alpha: estimated[index]
-                                                ? .45
-                                                : index + 1 == today.weekday
-                                                ? 1
-                                                : .72,
-                                          ),
-                                    borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(8),
-                                    ),
-                                  ),
+                                _StackedConsumptionBar(
+                                  value: values[index],
+                                  maxValue: maxValue,
+                                  maxHeight: _barMaxHeight,
+                                  isToday: index + 1 == today.weekday,
+                                  isFuture: index + 1 > today.weekday,
                                 ),
                               ],
                             ),
@@ -197,6 +215,20 @@ class WeeklyConsumptionBars extends StatelessWidget {
                                       : PetColors.cocoa.withValues(alpha: .72),
                                 ),
                           ),
+                          if (hasWet)
+                            Text(
+                              values[index] == null
+                                  ? ''
+                                  : 'S${values[index]!.dryKnown ? _compactNumber(values[index]!.dryG) : '—'} H${_compactNumber(values[index]!.wetG)}',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    fontSize: 9,
+                                    color: PetColors.cocoa.withValues(
+                                      alpha: .62,
+                                    ),
+                                  ),
+                            ),
                         ],
                       ),
                     ),
@@ -206,6 +238,99 @@ class WeeklyConsumptionBars extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _LegendSwatch extends StatelessWidget {
+  final Color color;
+  final String label;
+
+  const _LegendSwatch({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(label, style: Theme.of(context).textTheme.labelMedium),
+      ],
+    );
+  }
+}
+
+class _StackedConsumptionBar extends StatelessWidget {
+  final _DayConsumption? value;
+  final double maxValue;
+  final double maxHeight;
+  final bool isToday;
+  final bool isFuture;
+
+  const _StackedConsumptionBar({
+    required this.value,
+    required this.maxValue,
+    required this.maxHeight,
+    required this.isToday,
+    required this.isFuture,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final item = value;
+    if (item == null || isFuture) {
+      return Container(
+        width: 34,
+        height: 5,
+        decoration: const BoxDecoration(
+          color: PetColors.sand,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+        ),
+      );
+    }
+    final scale = maxHeight / math.max(maxValue, 1);
+    final dryHeight = item.dryKnown ? item.dryG * scale : 0.0;
+    final wetHeight = item.wetG * scale;
+    final dryAlpha = item.estimated
+        ? .45
+        : isToday
+        ? 1.0
+        : .72;
+    return SizedBox(
+      width: 34,
+      height: dryHeight + wetHeight,
+      child: Column(
+        children: [
+          if (wetHeight > 0)
+            Container(
+              height: wetHeight,
+              decoration: BoxDecoration(
+                color: PetColors.honey.withValues(alpha: .9),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(8),
+                ),
+              ),
+            ),
+          if (dryHeight > 0)
+            Container(
+              height: dryHeight,
+              decoration: BoxDecoration(
+                color: PetColors.coral.withValues(alpha: dryAlpha),
+                borderRadius: wetHeight > 0
+                    ? BorderRadius.zero
+                    : const BorderRadius.vertical(top: Radius.circular(8)),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

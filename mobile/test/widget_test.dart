@@ -36,6 +36,8 @@ void main() {
         {
           'date': '2026-12-02',
           'consumed_g': 18.5,
+          'wet_consumed_g': 12,
+          'total_consumed_g': 30.5,
           'dispensed_g': 20,
           'portions': 2,
           'measurements': 2,
@@ -46,6 +48,8 @@ void main() {
 
     expect(summary.scheduledPortionsPerDay, 2);
     expect(summary.daily.single.consumedG, 18.5);
+    expect(summary.daily.single.wetConsumedG, 12);
+    expect(summary.daily.single.totalConsumedG, 30.5);
     expect(summary.daily.single.estimated, isTrue);
   });
 
@@ -150,6 +154,7 @@ void main() {
                 dispensedG: 20,
                 portions: 2,
                 measurements: 1,
+                wetConsumedG: 10,
                 estimated: true,
               ),
             ],
@@ -158,7 +163,8 @@ void main() {
       ),
     );
     expect(find.text('20 g'), findsOneWidget);
-    expect(find.text('~20 g'), findsOneWidget);
+    expect(find.text('~30 g'), findsOneWidget);
+    expect(find.text('S20 H10'), findsOneWidget);
     expect(find.textContaining('estimado por hueco'), findsOneWidget);
     expect(find.text('${monday.day}'), findsWidgets);
   });

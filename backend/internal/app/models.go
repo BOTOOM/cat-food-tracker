@@ -151,6 +151,41 @@ type IncidentInput struct {
 	Notes      string    `json:"notes"`
 }
 
+type WetFoodDish struct {
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"`
+	EmptyWeightG float64   `json:"empty_weight_g"`
+	Active       bool      `json:"active"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type WetFoodDishInput struct {
+	Name         string  `json:"name"`
+	EmptyWeightG float64 `json:"empty_weight_g"`
+}
+
+type WetFoodEntry struct {
+	ID             int64     `json:"id"`
+	CatID          int64     `json:"cat_id"`
+	DishID         int64     `json:"dish_id"`
+	DishName       string    `json:"dish_name"`
+	EmptyWeightG   float64   `json:"empty_weight_g"`
+	MeasuredAt     time.Time `json:"measured_at"`
+	TotalWeightG   float64   `json:"total_weight_g"`
+	WetFoodWeightG float64   `json:"wet_food_weight_g"`
+	Notes          string    `json:"notes"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type WetFoodEntryInput struct {
+	DishID       int64     `json:"dish_id"`
+	MeasuredAt   time.Time `json:"measured_at"`
+	TotalWeightG float64   `json:"total_weight_g"`
+	Notes        string    `json:"notes"`
+}
+
 type ConsumptionInterval struct {
 	StartMeasuredAt   time.Time `json:"start_measured_at"`
 	EndMeasuredAt     time.Time `json:"end_measured_at"`
@@ -165,12 +200,14 @@ type ConsumptionInterval struct {
 }
 
 type DailyConsumption struct {
-	Date         string  `json:"date"`
-	ConsumedG    float64 `json:"consumed_g"`
-	DispensedG   float64 `json:"dispensed_g"`
-	Portions     int     `json:"portions"`
-	Measurements int     `json:"measurements"`
-	Estimated    bool    `json:"estimated"`
+	Date           string  `json:"date"`
+	ConsumedG      float64 `json:"consumed_g"`
+	WetConsumedG   float64 `json:"wet_consumed_g"`
+	TotalConsumedG float64 `json:"total_consumed_g"`
+	DispensedG     float64 `json:"dispensed_g"`
+	Portions       int     `json:"portions"`
+	Measurements   int     `json:"measurements"`
+	Estimated      bool    `json:"estimated"`
 }
 
 type CatSummary struct {

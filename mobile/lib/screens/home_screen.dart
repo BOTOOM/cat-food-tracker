@@ -155,6 +155,39 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                     if (saved) _reload();
                   },
+                  onQuickWetFood: () async {
+                    try {
+                      final dishes = await widget.api.listWetFoodDishes();
+                      if (!context.mounted) return;
+                      var availableDishes = dishes;
+                      if (availableDishes.isEmpty) {
+                        await showWetFoodDishManager(context, widget.api);
+                        availableDishes = await widget.api.listWetFoodDishes();
+                        if (!context.mounted) return;
+                        if (availableDishes.isEmpty) {
+                          if (mounted) _reload();
+                          return;
+                        }
+                      }
+                      final saved = await showWetFoodEntrySheet(
+                        context,
+                        widget.api,
+                        cat,
+                        availableDishes,
+                      );
+                      if (saved) _reload();
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'No se pudo abrir comida húmeda: $error',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
                 );
               },
             );
@@ -251,6 +284,7 @@ class CatCard extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onQuickMeasure;
+  final VoidCallback onQuickWetFood;
 
   const CatCard({
     super.key,
@@ -259,6 +293,7 @@ class CatCard extends StatefulWidget {
     required this.onTap,
     required this.onEdit,
     required this.onQuickMeasure,
+    required this.onQuickWetFood,
   });
 
   @override
@@ -276,7 +311,7 @@ class _CatCardState extends State<CatCard> {
     final key = _dateKey(yesterday);
     for (final day in summary.daily) {
       if (day.date == key && day.consumedG >= 0 && day.measurements > 0) {
-        return formatGrams(day.consumedG);
+        return formatGrams(day.totalConsumedG);
       }
     }
     return 'Sin datos';
@@ -440,6 +475,15 @@ class _CatCardState extends State<CatCard> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onQuickWetFood,
+                      icon: const Icon(Icons.dinner_dining_outlined),
+                      label: const Text('Registrar comida húmeda'),
+                    ),
                   ),
                 ],
               ),
