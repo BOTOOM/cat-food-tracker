@@ -280,17 +280,21 @@ Future<bool> showWetFoodEntrySheet(
 }) async {
   final editing = entry != null;
   final availableDishes = [...dishes];
-  if (entry != null &&
-      !availableDishes.any((dish) => dish.id == entry.dishId)) {
-    availableDishes.add(
-      WetFoodDish(
-        id: entry.dishId,
-        name: entry.dishName,
-        emptyWeightG: entry.emptyWeightG,
-        active: false,
-      ),
-    );
+  void ensureOriginalDishAvailable() {
+    if (entry != null &&
+        !availableDishes.any((dish) => dish.id == entry.dishId)) {
+      availableDishes.add(
+        WetFoodDish(
+          id: entry.dishId,
+          name: entry.dishName,
+          emptyWeightG: entry.emptyWeightG,
+          active: false,
+        ),
+      );
+    }
   }
+
+  ensureOriginalDishAvailable();
   final totalController = TextEditingController(
     text: entry == null ? '' : editableNumber(entry.totalWeightG),
   );
@@ -339,7 +343,48 @@ Future<bool> showWetFoodEntrySheet(
                   ? null
                   : (value) => setSheetState(() => selectedDishId = value),
             ),
-            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        await showWetFoodDishManager(context, api);
+                        try {
+                          final refreshedDishes = await api.listWetFoodDishes(
+                            includeInactive: true,
+                          );
+                          if (!context.mounted) return;
+                          setSheetState(() {
+                            availableDishes
+                              ..clear()
+                              ..addAll(
+                                refreshedDishes.where(
+                                  (dish) =>
+                                      dish.active || dish.id == entry?.dishId,
+                                ),
+                              );
+                            ensureOriginalDishAvailable();
+                            if (selectedDishId != null &&
+                                !availableDishes.any(
+                                  (dish) => dish.id == selectedDishId,
+                                )) {
+                              selectedDishId = null;
+                            }
+                          });
+                        } catch (error) {
+                          if (!context.mounted) return;
+                          setSheetState(
+                            () => errorText =
+                                'No se pudieron actualizar los platos: $error',
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.dinner_dining_outlined, size: 18),
+                label: const Text('Crear o editar platos'),
+              ),
+            ),
+            const SizedBox(height: 4),
             TextField(
               controller: totalController,
               autofocus: !editing,

@@ -178,7 +178,7 @@ All endpoints except `/health` require `Authorization: Bearer <API_TOKEN>`.
 - `PUT/DELETE /api/portion-events/{id}`
 - `GET/POST /api/cats/{id}/cat-weights`
 - `PUT/DELETE /api/cat-weights/{id}`
-- `GET/POST /api/wet-food-dishes`
+- `GET/POST /api/wet-food-dishes` (`GET` accepts `?include_inactive=true` to include archived dishes)
 - `PUT/DELETE /api/wet-food-dishes/{id}`
 - `GET/POST /api/cats/{id}/wet-food-entries`
 - `PUT/DELETE /api/wet-food-entries/{id}`
